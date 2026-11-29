@@ -191,14 +191,19 @@ export const TransitBoard: React.FC<Props> = ({
         })}
 
         {/* Depots */}
-        {puzzle.depots.map((d) => (
-          <g key={`depot-${d.line}`} transform={`translate(${d.c * CELL},${d.r * CELL})`}>
-            <rect x={8} y={8} width={44} height={44} rx={4} fill={LINE_COLOR[d.line]} stroke="#111111" strokeWidth="2" />
-            <text x={30} y={36} textAnchor="middle" fill="#F5F2EB" fontSize="20" fontWeight="800">
-              {d.line}
-            </text>
-          </g>
-        ))}
+        {puzzle.depots.map((d) => {
+          const [ex, ey] = EDGE_POINT[d.dir];
+          return (
+            <g key={`depot-${d.line}`} transform={`translate(${d.c * CELL},${d.r * CELL})`}>
+              <line x1={30} y1={30} x2={ex} y2={ey} stroke="#222222" strokeWidth="10" strokeLinecap="round" />
+              <line x1={30} y1={30} x2={ex} y2={ey} stroke="#F5F2EB" strokeWidth="2" strokeDasharray="3 5" />
+              <rect x={8} y={8} width={44} height={44} rx={4} fill={LINE_COLOR[d.line]} stroke="#111111" strokeWidth="2" />
+              <text x={30} y={36} textAnchor="middle" fill="#F5F2EB" fontSize="20" fontWeight="800">
+                {d.line}
+              </text>
+            </g>
+          );
+        })}
 
         {/* Stations */}
         {puzzle.stations.map((s) => (
@@ -232,15 +237,17 @@ export const TransitBoard: React.FC<Props> = ({
 
         {/* Collision / Derail Impact Ring */}
         {failAt && (
-          <circle
-            cx={failAt.c * CELL + 30}
-            cy={failAt.r * CELL + 30}
-            r={24}
-            fill="none"
-            stroke="#FF2A2A"
-            strokeWidth="4"
-            className="animate-ping"
-          />
+          <g transform={`translate(${failAt.c * CELL + 30}, ${failAt.r * CELL + 30})`}>
+            <circle
+              cx={0}
+              cy={0}
+              r={24}
+              fill="none"
+              stroke="#FF2A2A"
+              strokeWidth="4"
+              className="animate-ping"
+            />
+          </g>
         )}
       </svg>
 

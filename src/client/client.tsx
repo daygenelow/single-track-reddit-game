@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { keyOf, simulate } from '../shared/sim';
 import type { BoardState, Coord, InitResponse, SimTick, SubmitResponse } from '../shared/types.ts';
 import { synth } from './audio/synth';
@@ -15,10 +15,20 @@ export default function App() {
   const [activeFrame, setActiveFrame] = useState<SimTick | null>(null);
   const [failBanner, setFailBanner] = useState<string | null>(null);
   const [failAt, setFailAt] = useState<Coord | null>(null);
+  const simTimerRef = useRef<number | null>(null);
 
   const [report, setReport] = useState<SubmitResponse | null>(null);
   const [shared, setShared] = useState(false);
   const [devSeed, setDevSeed] = useState<number | undefined>(undefined);
+
+  const clearSimTimer = useCallback(() => {
+    if (simTimerRef.current !== null) {
+      window.clearTimeout(simTimerRef.current);
+      simTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => clearSimTimer, [clearSimTimer]);
 
   const fetchInit = useCallback(async (seed?: number) => {
     const q = seed !== undefined ? `?devSeed=${seed}` : '';
@@ -79,11 +89,13 @@ export default function App() {
   const handleDispatch = () => {
     if (!init) return;
     if (isSimulating) {
+      clearSimTimer();
       setIsSimulating(false);
       setActiveFrame(null);
       return;
     }
 
+    clearSimTimer();
     setFailBanner(null);
     setFailAt(null);
     const outcome = simulate(init.puzzle, board);
@@ -92,6 +104,7 @@ export default function App() {
     let idx = 0;
     const step = () => {
       if (idx >= outcome.frames.length) {
+        simTimerRef.current = null;
         setIsSimulating(false);
         if (outcome.status === 'WIN') {
           synth.win();
@@ -115,11 +128,10 @@ export default function App() {
       setActiveFrame(outcome.frames[idx] ?? null);
       if (idx > 0) synth.tick();
       idx++;
-      timerRef = window.setTimeout(step, 350);
+      simTimerRef.current = window.setTimeout(step, 350);
     };
 
-    let timerRef = window.setTimeout(step, 40);
-    return () => window.clearTimeout(timerRef);
+    simTimerRef.current = window.setTimeout(step, 40);
   };
 
   const handleShare = async () => {
@@ -203,6 +215,8 @@ export default function App() {
           </button>
           <button
             onClick={() => {
+              clearSimTimer();
+              setIsSimulating(false);
               setBoard({ tracks: [], switches: {} });
               setFailBanner(null);
               setFailAt(null);

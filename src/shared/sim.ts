@@ -28,7 +28,9 @@ export function getConnections(
   puzzle: PuzzleDef
 ): Dir[] {
   const dirs: Dir[] = [];
-  const depotKeys = new Set(puzzle.depots.map((d) => keyOf(d.r, d.c)));
+  const depotEntryKeys = new Set(
+    puzzle.depots.map((d) => `${d.r + DELTA[d.dir].r},${d.c + DELTA[d.dir].c}:${OPPOSITE[d.dir]}`)
+  );
   const stationKeys = new Set(puzzle.stations.map((s) => keyOf(s.r, s.c)));
 
   for (const d of DIR_ORDER) {
@@ -36,7 +38,7 @@ export function getConnections(
     const nc = c + DELTA[d].c;
     if (!isInside(nr, nc)) continue;
     const nk = keyOf(nr, nc);
-    if (trackSet.has(nk) || depotKeys.has(nk) || stationKeys.has(nk)) {
+    if (trackSet.has(nk) || stationKeys.has(nk) || depotEntryKeys.has(`${r},${c}:${d}`)) {
       dirs.push(d);
     }
   }
