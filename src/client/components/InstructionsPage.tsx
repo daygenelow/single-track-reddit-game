@@ -1,5 +1,5 @@
 import type React from 'react'
-import {PieceIcon} from './PieceIcon.tsx'
+import {PieceIcon, StationIcon, TrainIcon} from './PieceIcon.tsx'
 
 interface Props {
   timerActive: boolean
@@ -29,16 +29,28 @@ export const InstructionsPage: React.FC<Props> = ({timerActive, onClose}) => {
       {/* Scrollable Body */}
       <div className='flex-1 overflow-y-auto py-3 pr-1 space-y-3 text-xs leading-relaxed'>
         {/* Objective */}
-        <section className='border border-[#111111] bg-[#EFECE3] p-3 space-y-1.5'>
+        <section className='border border-[#111111] bg-[#EFECE3] p-3 space-y-2'>
           <h2 className='font-extrabold tracking-wider uppercase text-[11px]'>
             1. THE OBJECTIVE: OPTIMAL ROUTE IN MINIMUM TIME
           </h2>
           <p className='text-[#2B2925]'>
             Route <span className='font-extrabold text-[#D9381E]'>Train A</span>{' '}
             and <span className='font-extrabold text-[#0057B8]'>Train B</span>{' '}
-            from their square Depots to their matching circular Stations without
-            colliding or derailing.
+            from their starting locomotives to their matching{' '}
+            <span className='font-extrabold'>Stations</span> without colliding
+            or derailing.
           </p>
+          <div className='flex items-center justify-around border border-[#111111] bg-[#F5F2EB] py-1.5 px-2 text-[10px] font-extrabold uppercase'>
+            <div className='flex items-center gap-1.5'>
+              <TrainIcon line='A' dir='E' className='w-7 h-7' />
+              <span>START: TRAIN</span>
+            </div>
+            <span className='text-sm'>&rarr;</span>
+            <div className='flex items-center gap-1.5'>
+              <StationIcon line='A' className='w-7 h-7' />
+              <span>END: STATION</span>
+            </div>
+          </div>
           <p className='text-[#2B2925]'>
             Each puzzle has a{' '}
             <span className='font-extrabold'>fixed optimal route</span> (target

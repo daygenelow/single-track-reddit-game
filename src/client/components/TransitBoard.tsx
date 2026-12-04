@@ -1,7 +1,12 @@
 import React, {useRef} from 'react'
 import {GRID_SIZE, keyOf} from '../../shared/sim.ts'
 import type {BoardState, Coord, PuzzleDef, SimTick} from '../../shared/types.ts'
-import {EDGE_POINT, PieceArtwork} from './PieceIcon.tsx'
+import {
+  EDGE_POINT,
+  PieceArtwork,
+  StationArtwork,
+  TrainArtwork,
+} from './PieceIcon.tsx'
 
 interface Props {
   puzzle: PuzzleDef
@@ -217,7 +222,7 @@ export const TransitBoard: React.FC<Props> = ({
           )
         })}
 
-        {/* Depots */}
+        {/* Starting Terminals (Depots with Parked Trains before Dispatch) */}
         {puzzle.depots.map(d => {
           const [ex, ey] = EDGE_POINT[d.dir]
           return (
@@ -245,52 +250,27 @@ export const TransitBoard: React.FC<Props> = ({
               />
               <rect
                 x={8}
-                y={8}
+                y={12}
                 width={44}
-                height={44}
-                rx={4}
-                fill={LINE_COLOR[d.line]}
-                stroke='#111111'
-                strokeWidth='2'
+                height={36}
+                rx={5}
+                fill='#EFECE3'
+                stroke={LINE_COLOR[d.line]}
+                strokeWidth='1.8'
+                strokeDasharray='4 3'
               />
-              <text
-                x={30}
-                y={36}
-                textAnchor='middle'
-                fill='#F5F2EB'
-                fontSize='20'
-                fontWeight='800'
-              >
-                {d.line}
-              </text>
+              {!activeFrame && <TrainArtwork line={d.line} dir={d.dir} />}
             </g>
           )
         })}
 
-        {/* Stations */}
+        {/* Ending Points (Stations) */}
         {puzzle.stations.map(s => (
           <g
             key={`station-${s.line}`}
             transform={`translate(${s.c * CELL},${s.r * CELL})`}
           >
-            <circle
-              cx={30}
-              cy={30}
-              r={21}
-              fill='#F5F2EB'
-              stroke={LINE_COLOR[s.line]}
-              strokeWidth='5'
-            />
-            <text
-              x={30}
-              y={36}
-              textAnchor='middle'
-              fill='#111111'
-              fontSize='18'
-              fontWeight='800'
-            >
-              {s.line}
-            </text>
+            <StationArtwork line={s.line} />
           </g>
         ))}
 
@@ -302,25 +282,15 @@ export const TransitBoard: React.FC<Props> = ({
               <g
                 key={`train-${line}`}
                 style={{
-                  transform: `translate(${tr.c * CELL + 30}px, ${tr.r * CELL + 30}px)`,
+                  transform: `translate(${tr.c * CELL}px, ${tr.r * CELL}px)`,
                   transition: 'transform 320ms linear',
                 }}
               >
-                <circle
-                  r={14}
-                  fill={LINE_COLOR[line]}
-                  stroke='#111111'
-                  strokeWidth='2.5'
+                <TrainArtwork
+                  line={line}
+                  dir={tr.dir}
+                  scale={tr.docked ? 0.72 : 0.94}
                 />
-                <text
-                  y={5}
-                  textAnchor='middle'
-                  fill='#F5F2EB'
-                  fontSize='13'
-                  fontWeight='800'
-                >
-                  {line}
-                </text>
               </g>
             )
           })}
