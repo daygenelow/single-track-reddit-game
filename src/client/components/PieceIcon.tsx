@@ -1,6 +1,6 @@
 import type React from 'react'
 import {getPieceConnections} from '../../shared/sim.ts'
-import type {Dir, LineId, PieceKind} from '../../shared/types.ts'
+import type {Dir, LineId, ObstacleKind, PieceKind} from '../../shared/types.ts'
 
 export const EDGE_POINT: Record<Dir, readonly [number, number]> = {
   N: [30, 0],
@@ -356,158 +356,123 @@ export const StationIcon: React.FC<{
   </svg>
 )
 
-interface TrainArtworkProps {
-  line: LineId
-  dir: Dir
-  scale?: number
-}
-
-/** Top-down locomotive sprite oriented in travel direction with upright line badge */
-export const TrainArtwork: React.FC<TrainArtworkProps> = ({
-  line,
-  dir,
-  scale = 1,
-}) => {
-  const angle = DIR_ANGLE[dir]
-  const color = LINE_COLOR[line]
-  return (
-    <g transform={`translate(30, 30) scale(${scale}) rotate(${angle})`}>
-      {/* Wheel bogies */}
-      <rect x={-16} y={-15} width={7} height={30} rx={2} fill='#111111' />
-      <rect x={1} y={-15} width={7} height={30} rx={2} fill='#111111' />
-      {/* Locomotive body */}
-      <path
-        d='M -19 -12 H 7 C 15 -12 21 -7 21 0 C 21 7 15 12 7 12 H -19 C -20.5 12 -21 11 -21 9.5 V -9.5 C -21 -11 -20.5 -12 -19 -12 Z'
-        fill={color}
-        stroke='#111111'
-        strokeWidth={2.2}
-      />
-      {/* Cab windshield */}
-      <path
-        d='M 8 -7.5 C 12.5 -7 15.8 -4 16.5 0 C 15.8 4 12.5 7 8 7.5 Z'
-        fill='#111111'
-      />
-      <path
-        d='M 10 -5 C 12.5 -4.2 14 -2.3 14.3 0 C 14 2.3 12.5 4.2 10 5'
-        fill='none'
-        stroke='#F5F2EB'
-        strokeWidth={1.3}
-        strokeLinecap='round'
-        opacity={0.75}
-      />
-      {/* Headlights */}
-      <circle cx={19} cy={-5} r={1.8} fill='#FDE047' />
-      <circle cx={19} cy={5} r={1.8} fill='#FDE047' />
-      {/* Upright line badge */}
-      <g transform={`translate(-6, 0) rotate(${-angle})`}>
-        <circle
-          r={8.5}
-          fill='#F5F2EB'
-          stroke='#111111'
-          strokeWidth={1.6}
+/** Water waves or tree cluster obstacle sprite inside a 60x60 grid cell */
+export const ObstacleArtwork: React.FC<{kind: ObstacleKind}> = ({kind}) => {
+  if (kind === 'water') {
+    return (
+      <g>
+        <rect
+          x={2}
+          y={2}
+          width={56}
+          height={56}
+          rx={4}
+          fill='#BBD9E2'
+          stroke='#4C8499'
+          strokeWidth={1.5}
         />
-        <text
-          y={4}
-          textAnchor='middle'
-          fontSize='11.5'
-          fontWeight='900'
-          fill={color}
-        >
-          {line}
-        </text>
+        <rect
+          x={3}
+          y={36}
+          width={54}
+          height={21}
+          rx={3}
+          fill='#97C2CF'
+          opacity={0.5}
+        />
+        <path
+          d='M 9 18 Q 16 13 23 18 T 37 18 T 51 18'
+          fill='none'
+          stroke='#2E6F85'
+          strokeWidth={2.6}
+          strokeLinecap='round'
+        />
+        <path
+          d='M 10 30 Q 17 25 24 30 T 38 30 T 50 30'
+          fill='none'
+          stroke='#F5F2EB'
+          strokeWidth={2.8}
+          strokeLinecap='round'
+        />
+        <path
+          d='M 9 43 Q 16 38 23 43 T 37 43 T 51 43'
+          fill='none'
+          stroke='#2E6F85'
+          strokeWidth={2.6}
+          strokeLinecap='round'
+        />
       </g>
-    </g>
-  )
-}
+    )
+  }
 
-interface StationArtworkProps {
-  line: LineId
-}
-
-/** Gabled transit station building with platform deck and line roundel */
-export const StationArtwork: React.FC<StationArtworkProps> = ({line}) => {
-  const color = LINE_COLOR[line]
   return (
     <g>
       <rect
-        x={5}
-        y={6}
-        width={50}
-        height={48}
-        rx={3}
-        fill='#EFECE3'
-        stroke='#111111'
-        strokeOpacity={0.25}
-        strokeWidth={1}
+        x={2}
+        y={2}
+        width={56}
+        height={56}
+        rx={4}
+        fill='#CBE0BA'
+        stroke='#60824E'
+        strokeWidth={1.5}
       />
-      {/* Station inner bay & pillars */}
-      <rect x={12} y={23} width={36} height={24} fill='#F5F2EB' />
-      <rect x={10} y={23} width={5} height={24} fill='#111111' />
-      <rect x={45} y={23} width={5} height={24} fill='#111111' />
-      {/* Gabled roof */}
-      <polygon
-        points='30,7 5,23 55,23'
-        fill={color}
-        stroke='#111111'
-        strokeWidth={2}
-        strokeLinejoin='round'
-      />
-      <circle
-        cx={30}
-        cy={17}
-        r={3}
-        fill='#F5F2EB'
+      <ellipse cx={19} cy={48} rx={8} ry={2.8} fill='#92B47D' />
+      <ellipse cx={39} cy={49} rx={9} ry={3} fill='#92B47D' />
+      {/* Left pine tree */}
+      <rect
+        x={17}
+        y={36}
+        width={4}
+        height={11}
+        rx={1}
+        fill='#5C3A21'
         stroke='#111111'
         strokeWidth={1.2}
       />
-      {/* Center station roundel */}
+      <polygon
+        points='19,20 8,37 30,37'
+        fill='#3F7030'
+        stroke='#111111'
+        strokeWidth={1.6}
+        strokeLinejoin='round'
+      />
+      <polygon
+        points='19,11 11,25 27,25'
+        fill='#538C40'
+        stroke='#111111'
+        strokeWidth={1.5}
+        strokeLinejoin='round'
+      />
+      {/* Right leafy tree */}
+      <rect
+        x={36.8}
+        y={35}
+        width={4.5}
+        height={13}
+        rx={1}
+        fill='#5C3A21'
+        stroke='#111111'
+        strokeWidth={1.2}
+      />
       <circle
-        cx={30}
-        cy={35}
-        r={10}
-        fill='#F5F2EB'
-        stroke={color}
-        strokeWidth={3.2}
+        cx={39}
+        cy={25}
+        r={11.5}
+        fill='#68A347'
+        stroke='#111111'
+        strokeWidth={1.7}
       />
-      <text
-        x={30}
-        y={39}
-        textAnchor='middle'
-        fill='#111111'
-        fontSize='13'
-        fontWeight='900'
-      >
-        {line}
-      </text>
-      {/* Platform deck & safety edge */}
-      <rect x={5} y={47} width={50} height={7} rx={1.5} fill='#111111' />
-      <line
-        x1={6}
-        y1={48.5}
-        x2={54}
-        y2={48.5}
-        stroke={color}
-        strokeWidth={2.2}
-      />
+      <circle cx={35.5} cy={21.5} r={4.2} fill='#8EC46C' />
     </g>
   )
 }
 
-export const TrainIcon: React.FC<{
-  line: LineId
-  dir?: Dir
+export const ObstacleIcon: React.FC<{
+  kind: ObstacleKind
   className?: string
-}> = ({line, dir = 'E', className = 'w-8 h-8'}) => (
+}> = ({kind, className = 'w-7 h-7'}) => (
   <svg viewBox='0 0 60 60' className={className} aria-hidden='true'>
-    <TrainArtwork line={line} dir={dir} />
-  </svg>
-)
-
-export const StationIcon: React.FC<{
-  line: LineId
-  className?: string
-}> = ({line, className = 'w-8 h-8'}) => (
-  <svg viewBox='0 0 60 60' className={className} aria-hidden='true'>
-    <StationArtwork line={line} />
+    <ObstacleArtwork kind={kind} />
   </svg>
 )

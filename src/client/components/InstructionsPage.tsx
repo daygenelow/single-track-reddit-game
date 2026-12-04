@@ -1,5 +1,5 @@
 import type React from 'react'
-import {PieceIcon, StationIcon, TrainIcon} from './PieceIcon.tsx'
+import {ObstacleIcon, PieceIcon, StationIcon, TrainIcon} from './PieceIcon.tsx'
 
 interface Props {
   timerActive: boolean
@@ -40,15 +40,22 @@ export const InstructionsPage: React.FC<Props> = ({timerActive, onClose}) => {
             <span className='font-extrabold'>Stations</span> without colliding
             or derailing.
           </p>
-          <div className='flex items-center justify-around border border-[#111111] bg-[#F5F2EB] py-1.5 px-2 text-[10px] font-extrabold uppercase'>
+          <div className='grid grid-cols-2 gap-1.5 border border-[#111111] bg-[#F5F2EB] p-2 text-[10px] font-extrabold uppercase'>
             <div className='flex items-center gap-1.5'>
-              <TrainIcon line='A' dir='E' className='w-7 h-7' />
+              <TrainIcon line='A' dir='E' className='w-7 h-7 shrink-0' />
               <span>START: TRAIN</span>
             </div>
-            <span className='text-sm'>&rarr;</span>
             <div className='flex items-center gap-1.5'>
-              <StationIcon line='A' className='w-7 h-7' />
+              <StationIcon line='A' className='w-7 h-7 shrink-0' />
               <span>END: STATION</span>
+            </div>
+            <div className='flex items-center gap-1.5'>
+              <ObstacleIcon kind='water' className='w-7 h-7 shrink-0' />
+              <span>WATER (BLOCKED)</span>
+            </div>
+            <div className='flex items-center gap-1.5'>
+              <ObstacleIcon kind='park' className='w-7 h-7 shrink-0' />
+              <span>TREES (BLOCKED)</span>
             </div>
           </div>
           <p className='text-[#2B2925]'>

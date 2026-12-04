@@ -3,6 +3,7 @@ import {GRID_SIZE, keyOf} from '../../shared/sim.ts'
 import type {BoardState, Coord, PuzzleDef, SimTick} from '../../shared/types.ts'
 import {
   EDGE_POINT,
+  ObstacleArtwork,
   PieceArtwork,
   StationArtwork,
   TrainArtwork,
@@ -89,42 +90,6 @@ export const TransitBoard: React.FC<Props> = ({
         onContextMenu={handleContextMenu}
       >
         <title>Single-Track Transit Board</title>
-        <defs>
-          <pattern
-            id='hatch-water'
-            width='8'
-            height='8'
-            patternUnits='userSpaceOnUse'
-            patternTransform='rotate(45)'
-          >
-            <rect width='8' height='8' fill='#C9D9DC' />
-            <line
-              x1='0'
-              y1='0'
-              x2='0'
-              y2='8'
-              stroke='#AEC3C7'
-              strokeWidth='2'
-            />
-          </pattern>
-          <pattern
-            id='hatch-park'
-            width='8'
-            height='8'
-            patternUnits='userSpaceOnUse'
-            patternTransform='rotate(-45)'
-          >
-            <rect width='8' height='8' fill='#D3DEC9' />
-            <line
-              x1='0'
-              y1='0'
-              x2='0'
-              y2='8'
-              stroke='#BACAA9'
-              strokeWidth='2'
-            />
-          </pattern>
-        </defs>
 
         {/* Architectural Grid Hairlines */}
         {Array.from({length: GRID_SIZE - 1}).map((_, i) => (
@@ -148,18 +113,14 @@ export const TransitBoard: React.FC<Props> = ({
           </React.Fragment>
         ))}
 
-        {/* Obstacles */}
+        {/* Obstacles (Water & Trees) */}
         {puzzle.obstacles.map(o => (
-          <rect
+          <g
             key={keyOf(o.r, o.c)}
-            x={o.c * CELL + 2}
-            y={o.r * CELL + 2}
-            width={CELL - 4}
-            height={CELL - 4}
-            fill={o.kind === 'water' ? 'url(#hatch-water)' : 'url(#hatch-park)'}
-            stroke='#111111'
-            strokeOpacity='0.15'
-          />
+            transform={`translate(${o.c * CELL},${o.r * CELL})`}
+          >
+            <ObstacleArtwork kind={o.kind} />
+          </g>
         ))}
 
         {/* Contextual Onboarding Hint */}
