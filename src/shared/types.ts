@@ -1,100 +1,124 @@
-export type Dir = 'N' | 'E' | 'S' | 'W';
-export type LineId = 'A' | 'B';
-export type ObstacleKind = 'water' | 'park';
+export type Dir = 'N' | 'E' | 'S' | 'W'
+export type LineId = 'A' | 'B'
+export type ObstacleKind = 'water' | 'park'
+export type PieceKind = 'straight' | 'curve' | 'switch' | 'cross'
+
+export type PieceCounts = Record<PieceKind, number>
 
 export interface Coord {
-  r: number; // 0..5
-  c: number; // 0..5
+  r: number // 0..5
+  c: number // 0..5
 }
 
 export interface DepotSpec extends Coord {
-  line: LineId;
-  dir: Dir; // Initial departure direction
+  line: LineId
+  dir: Dir // Initial departure direction
 }
 
 export interface StationSpec extends Coord {
-  line: LineId;
+  line: LineId
 }
 
 export interface ObstacleSpec extends Coord {
-  kind: ObstacleKind;
+  kind: ObstacleKind
+}
+
+export interface PlacedPiece extends Coord {
+  kind: PieceKind
+  rot: 0 | 1 | 2 | 3 // 90-deg clockwise orientation steps
+  sw?: 0 | 1 // Initial toggle state for 'switch' pieces
 }
 
 export interface PuzzleDef {
-  id: string;
-  edition: number;
-  date: string; // YYYY-MM-DD (UTC)
-  name: string;
-  baselinePar: number;
-  depots: [DepotSpec, DepotSpec];
-  stations: [StationSpec, StationSpec];
-  obstacles: ObstacleSpec[];
+  id: string
+  edition: number
+  date: string // YYYY-MM-DD (UTC)
+  name: string
+  optimalTiles: number
+  optimalTicks: number
+  supply: PieceCounts
+  depots: [DepotSpec, DepotSpec]
+  stations: [StationSpec, StationSpec]
+  obstacles: ObstacleSpec[]
 }
 
 export interface BoardState {
-  tracks: string[]; // "r,c" keys
-  switches: Record<string, 0 | 1>; // "r,c" -> initial toggle state for T-junctions
+  pieces: PlacedPiece[]
 }
 
 export interface TrainFrame {
-  line: LineId;
-  r: number;
-  c: number;
-  dir: Dir;
-  docked: boolean;
+  line: LineId
+  r: number
+  c: number
+  dir: Dir
+  docked: boolean
 }
 
 export interface SimTick {
-  tick: number;
-  trains: Record<LineId, TrainFrame>;
-  switches: Record<string, 0 | 1>;
+  tick: number
+  trains: Record<LineId, TrainFrame>
+  switches: Record<string, 0 | 1>
 }
 
 export type SimOutcome =
-  | { status: 'WIN'; ticks: number; tileCount: number; frames: SimTick[] }
   | {
-      status: 'COLLISION_VERTEX' | 'COLLISION_HEADON' | 'DERAIL' | 'LOOP';
-      ticks: number;
-      at: Coord;
-      line?: LineId;
-      message: string;
-      frames: SimTick[];
-    };
+      status: 'WIN'
+      isOptimal: boolean
+      ticks: number
+      tileCount: number
+      frames: SimTick[]
+    }
+  | {
+      status:
+        | 'COLLISION_VERTEX'
+        | 'COLLISION_HEADON'
+        | 'DERAIL'
+        | 'LOOP'
+        | 'OVER_SUPPLY'
+      ticks: number
+      at: Coord
+      line?: LineId
+      message: string
+      frames: SimTick[]
+    }
 
 export interface UserDailyState {
-  completed: boolean;
-  bestTiles: number | null;
-  ticks: number | null;
-  shared: boolean;
-  gridHash: string | null;
+  completed: boolean
+  bestTimeMs: number | null
+  bestTiles: number | null
+  ticks: number | null
+  shared: boolean
+  gridHash: string | null
 }
 
 export interface UserStreak {
-  current: number;
-  best: number;
-  lastPlayedDate: string | null;
+  current: number
+  best: number
+  lastPlayedDate: string | null
 }
 
 export interface InitResponse {
-  puzzle: PuzzleDef;
-  currentPar: number;
-  recordHolder: string | null;
-  totalPlays: number;
-  userDaily: UserDailyState;
-  streak: UserStreak;
-  username: string;
-  isModOrDev: boolean;
+  puzzle: PuzzleDef
+  bestRecordMs: number | null
+  recordHolder: string | null
+  totalPlays: number
+  userDaily: UserDailyState
+  streak: UserStreak
+  username: string
+  isModOrDev: boolean
 }
 
 export interface SubmitResponse {
-  ok: boolean;
-  error?: string;
-  tileCount: number;
-  ticks: number;
-  beatPercent: number;
-  currentPar: number;
-  recordHolder: string;
-  isNewRecord: boolean;
-  streak: UserStreak;
-  unlockedFlair: string | null;
+  ok: boolean
+  error?: string
+  elapsedMs: number
+  isBestPersonal: boolean
+  tileCount: number
+  ticks: number
+  beatPercent: number
+  bestRecordMs: number
+  recordHolder: string
+  isNewRecord: boolean
+  streak: UserStreak
+  unlockedFlair: string | null
 }
