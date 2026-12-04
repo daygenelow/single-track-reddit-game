@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {CURATED_OPTIMAL_ROUTES, CURATED_PACK, getDailyPuzzle} from './puzzle.ts'
 import {
+  CURATED_OPTIMAL_ROUTES,
+  CURATED_PACK,
+  getDailyPuzzle,
+  getOptimalRoute,
+} from './puzzle.ts'
+import {
+  computeHint,
   countUsedPieces,
   formatDuration,
   getPieceConnections,
@@ -13,7 +19,7 @@ import {
 } from './sim.ts'
 import type {PlacedPiece} from './types.ts'
 
-test('all 14 curated puzzles have valid fixed optimal routes and excess supply', () => {
+test('all 14 curated puzzles win optimally with automatic switch routing', () => {
   for (let i = 0; i < CURATED_PACK.length; i++) {
     const puzzle = getDailyPuzzle('2026-10-16', i)
     const optimalRoute = CURATED_OPTIMAL_ROUTES[puzzle.id]
@@ -46,29 +52,15 @@ test('all 14 curated puzzles have valid fixed optimal routes and excess supply',
   }
 })
 
-test('valid suboptimal route using excess pieces wins with isOptimal=false', () => {
+test('valid suboptimal route with switches auto-routes cleanly with isOptimal=false', () => {
   const puzzle = getDailyPuzzle('2026-10-16', 0) // hudson-choke (opt 9 tiles, supply 14)
-  // Build a longer 11-tile suboptimal route using excess pieces or detour?
-  // Wait: let's verify a 11-tile valid route on hudson-choke:
-  // A: (1,1)SW -> (2,1)S -> (3,1)NES(sw=1) -> (3,2)EW -> (3,3)EW -> (3,4)EW -> (3,5)NSW(sw=0) -> (2,5)N -> Station B? No, A goes S to (4,5).
-  // Add an extra loop/detour at (1,1) -> (0,1)? Wait: supply has 7 straight, 4 curve, 2 switch, 1 cross.
-  // A: (1,1)ES -> (1,2 is water) -> so A goes (1,1)SW -> (2,1)NS -> (3,1)SW? Let's send B via (4,1)NE -> (4,2 is water) -> wait:
-  // Suboptimal detour for B after (3,5): instead of (2,5), go (3,5)EW -> ... no, (3,5) is col 5.
-  // Detour for A before (4,5): from (3,5) go (4,5 is station) -> detour A at (3,3): (3,3)SW -> (4,3)NE -> (4,4)EW -> Station A (4,5),
-  // while B continues (3,3) -> (3,4)EW -> (3,5)NW -> (2,5)NS -> Station B (1,5)!
-  // Let's trace that!
-  // (3,3) connects W(3,2), S(4,3), E(3,4) -> switch rot 1 (ESW)!
-  // Tick 4: B at (3,3) from W -> exits={E, S}. If sw=0, goes E to (3,4)->(3,5)->(2,5)->(1,5)!
-  // Tick 5: A at (3,3) from W -> flips to sw=1 -> goes S to (4,3)->(4,4)->(4,5)!
-  // Total tiles: (1,1),(2,1),(3,1),(4,1),(3,2),(3,3),(3,4),(3,5),(2,5),(4,3),(4,4) = 11 tiles!
-  // Pieces used: 6 straight, 3 curve, 2 switch (all within supply: 7 straight, 4 curve, 2 switch, 1 cross)!
   const suboptimalPieces: PlacedPiece[] = [
     {r: 1, c: 1, kind: 'curve', rot: 2},
     {r: 2, c: 1, kind: 'straight', rot: 0},
-    {r: 3, c: 1, kind: 'switch', rot: 0, sw: 1},
+    {r: 3, c: 1, kind: 'switch', rot: 0},
     {r: 4, c: 1, kind: 'curve', rot: 3},
     {r: 3, c: 2, kind: 'straight', rot: 1},
-    {r: 3, c: 3, kind: 'switch', rot: 1, sw: 0},
+    {r: 3, c: 3, kind: 'switch', rot: 1},
     {r: 3, c: 4, kind: 'straight', rot: 1},
     {r: 3, c: 5, kind: 'curve', rot: 3},
     {r: 2, c: 5, kind: 'straight', rot: 0},
@@ -101,15 +93,77 @@ test('exceeding piece supply returns OVER_SUPPLY', () => {
   assert.equal(sim.status, 'OVER_SUPPLY')
 })
 
-test('incorrect switch initial state causes failure on hudson-choke', () => {
+test('hint clears wrong tracks and starts at depot terminal when no correct tracks exist', () => {
   const puzzle = getDailyPuzzle('2026-10-16', 0)
-  const optimal = CURATED_OPTIMAL_ROUTES[puzzle.id]
-  assert.ok(optimal)
-  const broken = optimal.map(p =>
-    p.r === 3 && p.c === 1 ? {...p, sw: 0 as const} : p,
-  )
-  const sim = simulate(puzzle, {pieces: broken})
-  assert.notEqual(sim.status, 'WIN')
+  const optimal = getOptimalRoute(puzzle.id)
+
+  const wrongBoard: PlacedPiece[] = [
+    {r: 0, c: 0, kind: 'straight', rot: 1},
+    {r: 1, c: 1, kind: 'straight', rot: 0}, // wrong kind/rot at (1,1)
+  ]
+
+  const res = computeHint(puzzle, {pieces: wrongBoard}, optimal)
+  assert.equal(res.clearedWrong, true)
+  assert.equal(res.alreadyOptimal, false)
+  assert.equal(res.pieces.length, 1)
+  assert.deepEqual(res.placed, {r: 1, c: 1, kind: 'curve', rot: 2})
+})
+
+test('hint places 1 correct track touching the last correct track placed', () => {
+  const puzzle = getDailyPuzzle('2026-10-16', 0)
+  const optimal = getOptimalRoute(puzzle.id)
+
+  // Placed (1,1) right, then (0,0) wrong, then (4,1) right (Depot B terminal)
+  // Last correct track placed is (4,1) -> hint must place (3,1) touching (4,1)
+  const board: PlacedPiece[] = [
+    {r: 1, c: 1, kind: 'curve', rot: 2},
+    {r: 0, c: 0, kind: 'straight', rot: 0},
+    {r: 4, c: 1, kind: 'curve', rot: 3},
+  ]
+
+  const res = computeHint(puzzle, {pieces: board}, optimal)
+  assert.equal(res.clearedWrong, false)
+  assert.ok(res.placed)
+  assert.equal(res.placed.r, 3)
+  assert.equal(res.placed.c, 1)
+  assert.equal(res.placed.kind, 'switch')
+  const manhattanFromLastCorrect =
+    Math.abs(res.placed.r - 4) + Math.abs(res.placed.c - 1)
+  assert.equal(manhattanFromLastCorrect, 1)
+})
+
+test('hint trims wrong pieces of same kind when supply is exhausted and solves step-by-step', () => {
+  const puzzle = getDailyPuzzle('2026-10-16', 0) // switch supply is 2
+  const optimal = getOptimalRoute(puzzle.id)
+
+  // (4,1) correct, plus both switches used in wrong spots (0,1) and (0,3)
+  const board: PlacedPiece[] = [
+    {r: 4, c: 1, kind: 'curve', rot: 3},
+    {r: 0, c: 1, kind: 'switch', rot: 0},
+    {r: 0, c: 3, kind: 'switch', rot: 0},
+  ]
+
+  const step1 = computeHint(puzzle, {pieces: board}, optimal)
+  assert.ok(step1.placed)
+  assert.equal(step1.placed.kind, 'switch')
+  const usedSwitches = countUsedPieces(step1.pieces).switch
+  assert.ok(usedSwitches <= puzzle.supply.switch)
+
+  // Repeatedly applying hint from an empty board reaches the optimal solution
+  let current: PlacedPiece[] = []
+  for (let step = 0; step < puzzle.optimalTiles; step++) {
+    const h = computeHint(puzzle, {pieces: current}, optimal)
+    assert.ok(h.placed, `Expected hint piece at step ${step}`)
+    current = h.pieces
+  }
+
+  const finalSim = simulate(puzzle, {pieces: current})
+  assert.equal(finalSim.status, 'WIN')
+  assert.equal(finalSim.isOptimal, true)
+
+  const afterComplete = computeHint(puzzle, {pieces: current}, optimal)
+  assert.equal(afterComplete.alreadyOptimal, true)
+  assert.equal(afterComplete.placed, null)
 })
 
 test('piece connection, remaining supply, smart rotation, and duration helpers', () => {
@@ -125,7 +179,6 @@ test('piece connection, remaining supply, smart rotation, and duration helpers',
   ])
   assert.equal(remaining.curve, puzzle.supply.curve - 1)
 
-  // At (1,1), Depot A exits E toward (1,1) and (1,2) is water -> straight should suggest E-W or curve should connect W
   const rot = suggestRotation(1, 1, 'curve', [], puzzle)
   const conns = getPieceConnections('curve', rot)
   assert.ok(conns.includes('W'))

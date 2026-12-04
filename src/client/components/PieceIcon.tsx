@@ -12,18 +12,16 @@ export const EDGE_POINT: Record<Dir, readonly [number, number]> = {
 interface PieceArtworkProps {
   kind: PieceKind
   rot: 0 | 1 | 2 | 3
-  sw?: 0 | 1
   strokeWidth?: number
-  showSwitchBadge?: boolean
+  showSwitchHub?: boolean
 }
 
 /** Shared SVG track rendering used by both the 6x6 board cells and UI icons */
 export const PieceArtwork: React.FC<PieceArtworkProps> = ({
   kind,
   rot,
-  sw = 0,
   strokeWidth = 10,
-  showSwitchBadge = true,
+  showSwitchHub = true,
 }) => {
   const conns = getPieceConnections(kind, rot)
   const [d0, d1] = conns
@@ -129,7 +127,7 @@ export const PieceArtwork: React.FC<PieceArtworkProps> = ({
     )
   }
 
-  // T-switch (3 arms)
+  // Smart auto-routing T-switch (3 arms)
   return (
     <g>
       {conns.map(d => {
@@ -157,26 +155,17 @@ export const PieceArtwork: React.FC<PieceArtworkProps> = ({
           </g>
         )
       })}
-      {showSwitchBadge && (
+      {showSwitchHub && (
         <g>
           <circle
             cx={30}
             cy={30}
-            r={11}
+            r={9.5}
             fill='#F5F2EB'
             stroke='#111111'
             strokeWidth={2.5}
           />
-          <text
-            x={30}
-            y={34}
-            textAnchor='middle'
-            fontSize='11'
-            fontWeight='800'
-            fill='#111111'
-          >
-            {sw === 0 ? 'I' : 'II'}
-          </text>
+          <polygon points='30,24 36,30 30,36 24,30' fill='#D97706' />
         </g>
       )}
     </g>
@@ -186,23 +175,20 @@ export const PieceArtwork: React.FC<PieceArtworkProps> = ({
 interface PieceIconProps {
   kind: PieceKind
   rot?: 0 | 1 | 2 | 3
-  sw?: 0 | 1
   className?: string
 }
 
 export const PieceIcon: React.FC<PieceIconProps> = ({
   kind,
   rot = 0,
-  sw = 0,
   className = 'w-7 h-7',
 }) => (
   <svg viewBox='0 0 60 60' className={className} aria-hidden='true'>
     <PieceArtwork
       kind={kind}
       rot={rot}
-      sw={sw}
       strokeWidth={11}
-      showSwitchBadge={kind === 'switch'}
+      showSwitchHub={kind === 'switch'}
     />
   </svg>
 )

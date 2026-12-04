@@ -1,5 +1,8 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
+import {getOptimalRoute} from '../shared/puzzle.ts'
 import {
+  computeHint,
+  coordLabel,
   formatDuration,
   getRemainingSupply,
   PIECE_KINDS,
@@ -21,7 +24,7 @@ import {InstructionsPage} from './components/InstructionsPage.tsx'
 import {PieceIcon} from './components/PieceIcon.tsx'
 import {TransitBoard} from './components/TransitBoard.tsx'
 
-type ToolMode = PieceKind | 'flip' | 'erase'
+type ToolMode = PieceKind | 'erase'
 type ScreenMode = 'start' | 'instructions' | 'play'
 
 interface StatusBanner {
@@ -98,7 +101,6 @@ export default function App() {
       setInit(data)
       setShared(data.userDaily.shared)
       resetRunState(screenRef.current === 'play')
-      // Default to first available piece kind in supply
       const firstAvail =
         PIECE_KINDS.find(k => data.puzzle.supply[k] > 0) ?? 'straight'
       setTool(firstAvail)
@@ -189,28 +191,9 @@ export default function App() {
         const nextRot = ((target.rot + 1) %
           (target.kind === 'straight' ? 2 : 4)) as 0 | 1 | 2 | 3
         synth.rotateTrack()
-        const nextPieces = prev.pieces.map((p, i) =>
-          i === idx ? {...p, rot: nextRot} : p,
-        )
-        return {pieces: nextPieces}
-      })
-    },
-    [updateBoardWithHistory],
-  )
-
-  const handleFlipCell = useCallback(
-    (r: number, c: number) => {
-      updateBoardWithHistory(prev => {
-        const idx = prev.pieces.findIndex(p => p.r === r && p.c === c)
-        if (idx === -1) return null
-        const target = prev.pieces[idx]
-        if (target?.kind !== 'switch') return null
-        synth.toggleSwitch()
-        const nextSw: 0 | 1 = (target.sw ?? 0) === 0 ? 1 : 0
-        const nextPieces = prev.pieces.map((p, i) =>
-          i === idx ? {...p, sw: nextSw} : p,
-        )
-        return {pieces: nextPieces}
+        // Move adjusted piece to end so hint treats newly corrected pieces as most recent
+        const others = prev.pieces.filter((_, i) => i !== idx)
+        return {pieces: [...others, {...target, rot: nextRot}]}
       })
     },
     [updateBoardWithHistory],
@@ -227,22 +210,11 @@ export default function App() {
           handleCellRemove(r, c)
           return
         }
-        if (tool === 'flip') {
-          if (existing.kind === 'switch') {
-            handleFlipCell(r, c)
-          } else {
-            setBanner({
-              kind: 'info',
-              text: 'FLIP ONLY APPLIES TO T-SWITCH PIECES',
-            })
-          }
-          return
-        }
         handleRotateCell(r, c)
         return
       }
 
-      if (tool === 'erase' || tool === 'flip') {
+      if (tool === 'erase') {
         setSelectedCell(null)
         return
       }
@@ -264,16 +236,13 @@ export default function App() {
       updateBoardWithHistory(prev => {
         if (prev.pieces.some(p => p.r === r && p.c === c)) return null
         synth.placeTrack()
-        const placed: PlacedPiece =
-          kind === 'switch' ? {r, c, kind, rot, sw: 0} : {r, c, kind, rot}
-        return {pieces: [...prev.pieces, placed]}
+        return {pieces: [...prev.pieces, {r, c, kind, rot}]}
       })
       setSelectedCell({r, c})
     },
     [
       board.pieces,
       handleCellRemove,
-      handleFlipCell,
       handleRotateCell,
       init,
       remaining,
@@ -281,6 +250,36 @@ export default function App() {
       updateBoardWithHistory,
     ],
   )
+
+  const handleHint = useCallback(() => {
+    if (!init || isSimulating) return
+    const optimalRoute = getOptimalRoute(init.puzzle.id)
+    const hint = computeHint(init.puzzle, board, optimalRoute)
+    setFailAt(null)
+
+    if (hint.alreadyOptimal) {
+      setBanner({
+        kind: 'info',
+        text: 'OPTIMAL ROUTE COMPLETE — PRESS DISPATCH',
+      })
+      return
+    }
+
+    if (!hint.placed) return
+
+    setHistory(h => [...h.slice(-30), board])
+    setBoard({pieces: hint.pieces})
+    setSelectedCell({r: hint.placed.r, c: hint.placed.c})
+    synth.placeTrack()
+
+    const cellName = coordLabel(hint.placed.r, hint.placed.c)
+    setBanner({
+      kind: 'info',
+      text: hint.clearedWrong
+        ? `CLEARED WRONG TRACKS · HINT AT ${cellName}`
+        : `HINT: PLACED ${hint.placed.kind.toUpperCase()} AT ${cellName}`,
+    })
+  }, [board, init, isSimulating])
 
   const handleDispatch = useCallback(() => {
     if (!init) return
@@ -413,14 +412,10 @@ export default function App() {
       else if (lower === '3') setTool('switch')
       else if (lower === '4') setTool('cross')
       else if (lower === 'e') setTool('erase')
-      else if (lower === 'r' && selectedCell && !isSimulating) {
+      else if (lower === 'h' && !isSimulating) {
+        handleHint()
+      } else if (lower === 'r' && selectedCell && !isSimulating) {
         handleRotateCell(selectedCell.r, selectedCell.c)
-      } else if (lower === 'f' && !isSimulating) {
-        if (selectedPiece?.kind === 'switch') {
-          handleFlipCell(selectedPiece.r, selectedPiece.c)
-        } else {
-          setTool('flip')
-        }
       } else if (lower === 'z' && !isSimulating) {
         handleUndo()
       } else if (
@@ -439,14 +434,13 @@ export default function App() {
   }, [
     handleCellRemove,
     handleDispatch,
-    handleFlipCell,
+    handleHint,
     handleRotateCell,
     handleUndo,
     isSimulating,
     report,
     screen,
     selectedCell,
-    selectedPiece,
   ])
 
   const handleShare = async () => {
@@ -618,7 +612,7 @@ export default function App() {
         </div>
       </header>
 
-      {/* Route Target / Selected Switch Status Strip */}
+      {/* Route Target Status Strip */}
       <div className='h-6 flex items-center justify-between text-[11px] font-extrabold tracking-wider uppercase tabular-nums shrink-0'>
         <div
           className={
@@ -632,20 +626,9 @@ export default function App() {
           USED: {totalUsed} / {init.puzzle.optimalTiles} OPT (
           {init.puzzle.optimalTicks}T)
         </div>
-        {selectedPiece?.kind === 'switch' ? (
-          <button
-            type='button'
-            disabled={isSimulating}
-            onClick={() => handleFlipCell(selectedPiece.r, selectedPiece.c)}
-            className='px-2 py-0.5 bg-[#111111] text-[#F5F2EB] text-[10px] font-extrabold uppercase'
-          >
-            FLIP SW ({(selectedPiece.sw ?? 0) === 0 ? 'I -> II' : 'II -> I'})
-          </button>
-        ) : (
-          <div className='text-[#5A5750]'>
-            EXCESS LEFT: {Math.max(0, totalSupply - totalUsed)}
-          </div>
-        )}
+        <div className='text-[#5A5750]'>
+          EXCESS LEFT: {Math.max(0, totalSupply - totalUsed)}
+        </div>
       </div>
 
       {/* Center Canvas */}
@@ -741,25 +724,6 @@ export default function App() {
           <button
             type='button'
             disabled={isSimulating}
-            onClick={() => {
-              if (selectedPiece?.kind === 'switch' && tool !== 'flip') {
-                handleFlipCell(selectedPiece.r, selectedPiece.c)
-              } else {
-                setTool('flip')
-              }
-            }}
-            className={`h-10 px-2.5 border-2 border-[#111111] text-[11px] font-extrabold uppercase ${
-              tool === 'flip'
-                ? 'bg-[#111111] text-[#F5F2EB]'
-                : 'bg-[#F5F2EB] text-[#111111]'
-            }`}
-            title='Flip T-Switch I/II (F)'
-          >
-            I&harr;II
-          </button>
-          <button
-            type='button'
-            disabled={isSimulating}
             onClick={() => setTool('erase')}
             className={`h-10 px-2.5 border-2 border-[#111111] text-[11px] font-extrabold uppercase ${
               tool === 'erase'
@@ -778,6 +742,15 @@ export default function App() {
             title='Undo (Z)'
           >
             UNDO
+          </button>
+          <button
+            type='button'
+            disabled={isSimulating}
+            onClick={handleHint}
+            className='h-10 px-2.5 border-2 border-[#111111] bg-[#EFECE3] text-[#111111] text-[11px] font-extrabold uppercase disabled:opacity-30'
+            title='Place 1 correct track piece (H)'
+          >
+            HINT
           </button>
           <button
             type='button'

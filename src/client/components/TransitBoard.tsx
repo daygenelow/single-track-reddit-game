@@ -1,6 +1,11 @@
 import React, {useRef} from 'react'
 import {GRID_SIZE, keyOf} from '../../shared/sim.ts'
-import type {BoardState, Coord, PuzzleDef, SimTick} from '../../shared/types.ts'
+import type {
+  BoardState,
+  Coord,
+  PuzzleDef,
+  SimTick,
+} from '../../shared/types.ts'
 import {EDGE_POINT, PieceArtwork} from './PieceIcon.tsx'
 
 interface Props {
@@ -72,7 +77,6 @@ export const TransitBoard: React.FC<Props> = ({
     onCellRemove(cell.r, cell.c)
   }
 
-  const liveSwitches = activeFrame?.switches
   const depotA = puzzle.depots[0]
 
   return (
@@ -186,9 +190,6 @@ export const TransitBoard: React.FC<Props> = ({
         {/* Placed Explicit Track Pieces */}
         {board.pieces.map(piece => {
           const k = keyOf(piece.r, piece.c)
-          const swState = liveSwitches
-            ? (liveSwitches[k] ?? piece.sw ?? 0)
-            : (piece.sw ?? 0)
           const isSelected =
             !isSimulating &&
             selectedCell?.r === piece.r &&
@@ -215,8 +216,7 @@ export const TransitBoard: React.FC<Props> = ({
               <PieceArtwork
                 kind={piece.kind}
                 rot={piece.rot}
-                sw={swState}
-                showSwitchBadge={piece.kind === 'switch'}
+                showSwitchHub={piece.kind === 'switch'}
               />
             </g>
           )

@@ -26,7 +26,6 @@ export interface ObstacleSpec extends Coord {
 export interface PlacedPiece extends Coord {
   kind: PieceKind
   rot: 0 | 1 | 2 | 3 // 90-deg clockwise orientation steps
-  sw?: 0 | 1 // Initial toggle state for 'switch' pieces
 }
 
 export interface PuzzleDef {
@@ -46,6 +45,13 @@ export interface BoardState {
   pieces: PlacedPiece[]
 }
 
+export interface HintResult {
+  pieces: PlacedPiece[]
+  placed: PlacedPiece | null
+  clearedWrong: boolean
+  alreadyOptimal: boolean
+}
+
 export interface TrainFrame {
   line: LineId
   r: number
@@ -57,7 +63,6 @@ export interface TrainFrame {
 export interface SimTick {
   tick: number
   trains: Record<LineId, TrainFrame>
-  switches: Record<string, 0 | 1>
 }
 
 export type SimOutcome =

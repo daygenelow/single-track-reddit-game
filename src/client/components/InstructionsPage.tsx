@@ -34,9 +34,10 @@ export const InstructionsPage: React.FC<Props> = ({timerActive, onClose}) => {
             1. THE OBJECTIVE: OPTIMAL ROUTE IN MINIMUM TIME
           </h2>
           <p className='text-[#2B2925]'>
-            Route <span className='font-extrabold text-[#D9381E]'>Train A</span>{' '}
-            and <span className='font-extrabold text-[#0057B8]'>Train B</span>{' '}
-            from their square Depots to their matching circular Stations without
+            Route{' '}
+            <span className='font-extrabold text-[#D9381E]'>Train A</span> and{' '}
+            <span className='font-extrabold text-[#0057B8]'>Train B</span> from
+            their square Depots to their matching circular Stations without
             colliding or derailing.
           </p>
           <p className='text-[#2B2925]'>
@@ -54,7 +55,7 @@ export const InstructionsPage: React.FC<Props> = ({timerActive, onClose}) => {
         {/* Track Pieces */}
         <section className='border border-[#111111] p-3 space-y-2'>
           <h2 className='font-extrabold tracking-wider uppercase text-[11px]'>
-            2. TRACK PIECES &amp; SWITCHES
+            2. TRACK PIECES &amp; SMART SWITCHES
           </h2>
           <div className='grid grid-cols-1 gap-2'>
             <div className='flex items-center gap-2.5'>
@@ -87,22 +88,18 @@ export const InstructionsPage: React.FC<Props> = ({timerActive, onClose}) => {
 
             <div className='flex items-center gap-2.5'>
               <div className='w-9 h-9 border border-[#111111] bg-[#F5F2EB] flex items-center justify-center shrink-0'>
-                <PieceIcon kind='switch' rot={0} sw={0} className='w-7 h-7' />
+                <PieceIcon kind='switch' rot={0} className='w-7 h-7' />
               </div>
               <div>
                 <div className='font-extrabold uppercase text-[11px]'>
-                  T-SWITCH (I / II)
+                  SMART T-SWITCH
                 </div>
                 <div className='text-[#5A5750] text-[11px]'>
-                  3-way merge/split. Routes to exit{' '}
-                  <span className='font-bold text-[#111111]'>I</span> (1st arm
-                  clockwise from N) or{' '}
-                  <span className='font-bold text-[#111111]'>II</span> (2nd
-                  arm), and{' '}
+                  3-way merge/split junction. Trains{' '}
                   <span className='font-bold text-[#111111]'>
-                    auto-flips I &harr; II
+                    automatically take the right direction
                   </span>{' '}
-                  every time a train passes!
+                  toward their matching station when connected!
                 </div>
               </div>
             </div>
@@ -127,7 +124,7 @@ export const InstructionsPage: React.FC<Props> = ({timerActive, onClose}) => {
         {/* Controls */}
         <section className='border border-[#111111] p-3 space-y-1.5'>
           <h2 className='font-extrabold tracking-wider uppercase text-[11px]'>
-            3. CONTROLS &amp; SHORTCUTS
+            3. CONTROLS, HINTS &amp; SHORTCUTS
           </h2>
           <ul className='space-y-1 text-[#2B2925] text-[11px]'>
             <li>
@@ -141,14 +138,16 @@ export const InstructionsPage: React.FC<Props> = ({timerActive, onClose}) => {
               to rotate 90&deg;.
             </li>
             <li>
-              <span className='font-extrabold'>Flip Switch:</span> Select{' '}
-              <span className='font-bold'>I&harr;II</span> (or press{' '}
-              <kbd className='px-1 border border-[#111111] font-bold'>F</kbd>)
-              to toggle a T-Switch&apos;s starting state.
+              <span className='font-extrabold'>Hint:</span> Tap{' '}
+              <span className='font-bold'>HINT</span> (or press{' '}
+              <kbd className='px-1 border border-[#111111] font-bold'>H</kbd>)
+              to place 1 correct piece touching your last correct piece. If no
+              correct pieces are on the board, wrong tracks are cleared and a
+              starting terminal piece is placed.
             </li>
             <li>
               <span className='font-extrabold'>Remove:</span> Use{' '}
-              <span className='font-bold'>ERASE</span> or{' '}
+              <span className='font-bold'>DEL</span> or{' '}
               <span className='font-bold'>Right-Click</span> a piece to return
               it to your supply.
             </li>
@@ -160,6 +159,8 @@ export const InstructionsPage: React.FC<Props> = ({timerActive, onClose}) => {
               erase &middot;{' '}
               <kbd className='px-1 border border-[#111111] font-bold'>Z</kbd>{' '}
               undo &middot;{' '}
+              <kbd className='px-1 border border-[#111111] font-bold'>H</kbd>{' '}
+              hint &middot;{' '}
               <kbd className='px-1 border border-[#111111] font-bold'>
                 Space
               </kbd>{' '}
