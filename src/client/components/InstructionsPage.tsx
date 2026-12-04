@@ -34,10 +34,9 @@ export const InstructionsPage: React.FC<Props> = ({timerActive, onClose}) => {
             1. THE OBJECTIVE: OPTIMAL ROUTE IN MINIMUM TIME
           </h2>
           <p className='text-[#2B2925]'>
-            Route{' '}
-            <span className='font-extrabold text-[#D9381E]'>Train A</span> and{' '}
-            <span className='font-extrabold text-[#0057B8]'>Train B</span> from
-            their square Depots to their matching circular Stations without
+            Route <span className='font-extrabold text-[#D9381E]'>Train A</span>{' '}
+            and <span className='font-extrabold text-[#0057B8]'>Train B</span>{' '}
+            from their square Depots to their matching circular Stations without
             colliding or derailing.
           </p>
           <p className='text-[#2B2925]'>

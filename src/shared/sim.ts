@@ -217,9 +217,7 @@ function stepsToStation(
     if (!conns.includes(enteredFrom)) continue
 
     const nextDirs =
-      piece.kind === 'cross'
-        ? [cur.dir]
-        : conns.filter(d => d !== enteredFrom)
+      piece.kind === 'cross' ? [cur.dir] : conns.filter(d => d !== enteredFrom)
 
     for (const nd of nextDirs) {
       const stateKey = `${nr},${nc}:${nd}`
@@ -266,9 +264,7 @@ function maxTrackReach(
     if (!conns.includes(enteredFrom)) continue
 
     const nextDirs =
-      piece.kind === 'cross'
-        ? [cur.dir]
-        : conns.filter(d => d !== enteredFrom)
+      piece.kind === 'cross' ? [cur.dir] : conns.filter(d => d !== enteredFrom)
 
     for (const nd of nextDirs) {
       const stateKey = `${nr},${nc}:${nd}`
@@ -370,7 +366,9 @@ export function simulate(puzzle: PuzzleDef, board: BoardState): SimOutcome {
       if (st.line === tr.line) {
         return {
           ok: true,
-          candidates: [{line: tr.line, r: nr, c: nc, dir: tr.dir, docked: true}],
+          candidates: [
+            {line: tr.line, r: nr, c: nc, dir: tr.dir, docked: true},
+          ],
         }
       }
       return {
@@ -421,7 +419,9 @@ export function simulate(puzzle: PuzzleDef, board: BoardState): SimOutcome {
     if (exits.length === 1 && exits[0]) {
       return {
         ok: true,
-        candidates: [{line: tr.line, r: nr, c: nc, dir: exits[0], docked: false}],
+        candidates: [
+          {line: tr.line, r: nr, c: nc, dir: exits[0], docked: false},
+        ],
       }
     }
 

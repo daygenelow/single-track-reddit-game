@@ -1,7 +1,13 @@
 import {context, createServer, reddit, redis} from '@devvit/web/server'
 import express from 'express'
-import {getDailyPuzzle, getUtcDateKey} from '../shared/puzzle.ts'
-import {formatDuration, hashBoard, simulate} from '../shared/sim.ts'
+import type {GeneratedPuzzleBundle} from '../shared/generator.ts'
+import {getDailyPuzzleBundle, getUtcDateKey} from '../shared/puzzle.ts'
+import {
+  computeHint,
+  formatDuration,
+  hashBoard,
+  simulate,
+} from '../shared/sim.ts'
 import type {
   BoardState,
   InitResponse,
@@ -28,6 +34,8 @@ const DEFAULT_STREAK: UserStreak = {
   lastPlayedDate: null,
 }
 
+const serverBundleCache = new Map<string, GeneratedPuzzleBundle>()
+
 function flairForStreak(streak: number): string | null {
   if (streak >= 14) return 'Chief Rail Architect'
   if (streak >= 7) return 'Line Dispatcher'
@@ -44,12 +52,43 @@ function parseDailyState(raw: string | undefined | null): UserDailyState {
   }
 }
 
+/**
+ * Resolves the daily generated puzzle + verified optimal route from warm worker memory,
+ * Devvit Redis persistence, or deterministic generation (persisting back to Devvit Redis).
+ */
+async function getOrCreateDailyBundle(
+  date: string,
+  devSeed?: number,
+): Promise<GeneratedPuzzleBundle> {
+  const scope =
+    typeof devSeed === 'number' && Number.isFinite(devSeed)
+      ? `${date}:dev:${devSeed}`
+      : date
+  const memCached = serverBundleCache.get(scope)
+  if (memCached) return memCached
+
+  const redisKey = `st:v3:daily:${scope}:bundle`
+  const redisRaw = await redis.get(redisKey)
+  if (redisRaw) {
+    const parsed = JSON.parse(redisRaw) as GeneratedPuzzleBundle
+    if (parsed?.puzzle && Array.isArray(parsed.optimalRoute)) {
+      serverBundleCache.set(scope, parsed)
+      return parsed
+    }
+  }
+
+  const generated = getDailyPuzzleBundle(date, devSeed)
+  serverBundleCache.set(scope, generated)
+  await redis.set(redisKey, JSON.stringify(generated))
+  return generated
+}
+
 app.get('/api/init', async (req, res) => {
   try {
     const devSeed =
       req.query.devSeed !== undefined ? Number(req.query.devSeed) : undefined
     const date = getUtcDateKey()
-    const puzzle = getDailyPuzzle(date, devSeed)
+    const {puzzle} = await getOrCreateDailyBundle(date, devSeed)
     const user = await reddit.getCurrentUser()
     const userId = user?.id ?? 'anon'
     const username = user?.username ?? 'commuter'
@@ -88,6 +127,26 @@ app.get('/api/init', async (req, res) => {
   }
 })
 
+app.post('/api/hint', async (req, res) => {
+  try {
+    const {board, devSeed} = req.body as {
+      board: BoardState
+      devSeed?: number
+    }
+    if (!board || !Array.isArray(board.pieces)) {
+      return res.status(400).json({error: 'Invalid board state.'})
+    }
+
+    const date = getUtcDateKey()
+    const {puzzle, optimalRoute} = await getOrCreateDailyBundle(date, devSeed)
+    const hint = computeHint(puzzle, board, optimalRoute)
+    res.json(hint)
+  } catch (err) {
+    console.error('Hint error:', err)
+    res.status(500).json({error: 'Failed to compute hint.'})
+  }
+})
+
 app.post('/api/submit', async (req, res) => {
   try {
     const {board, elapsedMs, devSeed} = req.body as {
@@ -108,7 +167,7 @@ app.post('/api/submit', async (req, res) => {
 
     const cleanElapsedMs = Math.max(100, Math.round(elapsedMs))
     const date = getUtcDateKey()
-    const puzzle = getDailyPuzzle(date, devSeed)
+    const {puzzle} = await getOrCreateDailyBundle(date, devSeed)
 
     const result = simulate(puzzle, board)
     if (result.status !== 'WIN') {
@@ -249,6 +308,7 @@ app.post('/api/share', async (req, res) => {
       beatPercent,
       edition,
       puzzleId,
+      devSeed,
     } = req.body as {
       elapsedMs: number
       tiles: number
@@ -258,9 +318,10 @@ app.post('/api/share', async (req, res) => {
       beatPercent: number
       edition: number
       puzzleId?: string
+      devSeed?: number
     }
     const date = getUtcDateKey()
-    const puzzle = getDailyPuzzle(date)
+    const {puzzle} = await getOrCreateDailyBundle(date, devSeed)
     const user = await reddit.getCurrentUser()
     const userId = user?.id ?? 'anon'
     const scope = `${date}:${puzzleId ?? puzzle.id}`

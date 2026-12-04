@@ -1,26 +1,12 @@
+import {
+  type GeneratedPuzzleBundle,
+  generatePuzzleBundle,
+  hashSeed,
+  mulberry32,
+} from './generator.ts'
 import type {PlacedPiece, PuzzleDef} from './types.ts'
 
-function hashDate(dateStr: string): number {
-  let h = 2166136261 >>> 0
-  for (let i = 0; i < dateStr.length; i++) {
-    h ^= dateStr.charCodeAt(i)
-    h = Math.imul(h, 16777619)
-  }
-  return h >>> 0
-}
-
-export function mulberry32(seed: number): () => number {
-  let a = seed >>> 0
-  return () => {
-    a |= 0
-    a = (a + 0x6d2b79f5) | 0
-    let t = Math.imul(a ^ (a >>> 15), 1 | a)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
-
-/** 14 hand-tuned 6x6 puzzles with fixed optimal routes and constrained piece supplies (with excess) */
+/** 14 curated 6x6 fallback puzzles with fixed optimal routes and constrained supplies */
 export const CURATED_PACK: Omit<PuzzleDef, 'edition' | 'date'>[] = [
   {
     id: 'hudson-choke',
@@ -320,7 +306,7 @@ export const CURATED_PACK: Omit<PuzzleDef, 'edition' | 'date'>[] = [
   },
 ]
 
-/** Verified canonical fixed optimal route for each puzzle */
+/** Verified canonical fixed optimal routes for fallback pack */
 export const CURATED_OPTIMAL_ROUTES: Record<string, PlacedPiece[]> = {
   'hudson-choke': [
     {r: 1, c: 1, kind: 'curve', rot: 2},
@@ -480,6 +466,8 @@ export const CURATED_OPTIMAL_ROUTES: Record<string, PlacedPiece[]> = {
   ],
 }
 
+const bundleCache = new Map<string, GeneratedPuzzleBundle>()
+
 export function getOptimalRoute(puzzleId: string): PlacedPiece[] {
   return (CURATED_OPTIMAL_ROUTES[puzzleId] ?? []).map(p => ({...p}))
 }
@@ -490,32 +478,65 @@ export function getUtcDateKey(offsetDays = 0): string {
   return now.toISOString().slice(0, 10)
 }
 
+export function computeEdition(dateStr: string): number {
+  const epoch = Date.UTC(2026, 9, 16) // Edition #1 anchor
+  const [y = 2026, m = 1, d = 1] = dateStr.split('-').map(Number)
+  const current = Date.UTC(y, m - 1, d)
+  return Math.max(1, Math.floor((current - epoch) / 86_400_000) + 1)
+}
+
+/**
+ * Generates (and caches in memory) today's unique daily puzzle + verified optimal route.
+ * Falls back to CURATED_PACK only if generation fails unexpectedly.
+ */
+export function getDailyPuzzleBundle(
+  dateStr: string,
+  devSeedOverride?: number,
+): GeneratedPuzzleBundle {
+  const cacheKey = `${dateStr}:${devSeedOverride ?? ''}`
+  const cached = bundleCache.get(cacheKey)
+  if (cached) {
+    return {
+      puzzle: cached.puzzle,
+      optimalRoute: cached.optimalRoute.map(p => ({...p})),
+    }
+  }
+
+  const edition = computeEdition(dateStr)
+  const seedStr =
+    typeof devSeedOverride === 'number'
+      ? `${dateStr}:dev:${devSeedOverride}`
+      : `daily:${dateStr}`
+
+  const generated = generatePuzzleBundle(dateStr, edition, seedStr)
+  if (generated) {
+    bundleCache.set(cacheKey, generated)
+    return {
+      puzzle: generated.puzzle,
+      optimalRoute: generated.optimalRoute.map(p => ({...p})),
+    }
+  }
+
+  // Emergency fallback to curated pack
+  const rng = mulberry32(hashSeed(seedStr))
+  const idx =
+    typeof devSeedOverride === 'number'
+      ? devSeedOverride % CURATED_PACK.length
+      : Math.floor(rng() * CURATED_PACK.length)
+  const fallback = CURATED_PACK[idx] ?? CURATED_PACK[0]
+  if (!fallback) throw new Error('Missing fallback puzzle')
+
+  const bundle: GeneratedPuzzleBundle = {
+    puzzle: {...fallback, edition, date: dateStr},
+    optimalRoute: getOptimalRoute(fallback.id),
+  }
+  bundleCache.set(cacheKey, bundle)
+  return bundle
+}
+
 export function getDailyPuzzle(
   dateStr: string,
   devSeedOverride?: number,
 ): PuzzleDef {
-  const epoch = Date.UTC(2026, 9, 16) // Edition #1 anchor
-  const [y = 2026, m = 1, d = 1] = dateStr.split('-').map(Number)
-  const current = Date.UTC(y, m - 1, d)
-  const edition = Math.max(1, Math.floor((current - epoch) / 86_400_000) + 1)
-
-  if (typeof devSeedOverride === 'number') {
-    const picked = CURATED_PACK[devSeedOverride % CURATED_PACK.length]
-    if (!picked) throw new Error('Missing puzzle in curated pack')
-    return {...picked, edition, date: dateStr}
-  }
-
-  const rng = mulberry32(hashDate(dateStr))
-  const idx =
-    edition - 1 < CURATED_PACK.length
-      ? edition - 1
-      : Math.floor(rng() * CURATED_PACK.length)
-
-  const selected = CURATED_PACK[idx]
-  if (!selected) throw new Error('Missing daily puzzle in curated pack')
-  return {
-    ...selected,
-    edition,
-    date: dateStr,
-  }
+  return getDailyPuzzleBundle(dateStr, devSeedOverride).puzzle
 }

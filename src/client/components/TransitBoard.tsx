@@ -1,11 +1,6 @@
 import React, {useRef} from 'react'
 import {GRID_SIZE, keyOf} from '../../shared/sim.ts'
-import type {
-  BoardState,
-  Coord,
-  PuzzleDef,
-  SimTick,
-} from '../../shared/types.ts'
+import type {BoardState, Coord, PuzzleDef, SimTick} from '../../shared/types.ts'
 import {EDGE_POINT, PieceArtwork} from './PieceIcon.tsx'
 
 interface Props {

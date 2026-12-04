@@ -3,7 +3,7 @@ import {test} from 'node:test'
 import {
   CURATED_OPTIMAL_ROUTES,
   CURATED_PACK,
-  getDailyPuzzle,
+  getDailyPuzzleBundle,
   getOptimalRoute,
 } from './puzzle.ts'
 import {
@@ -19,9 +19,11 @@ import {
 } from './sim.ts'
 import type {PlacedPiece} from './types.ts'
 
-test('all 14 curated puzzles win optimally with automatic switch routing', () => {
+test('all 14 fallback curated puzzles win optimally with automatic switch routing', () => {
   for (let i = 0; i < CURATED_PACK.length; i++) {
-    const puzzle = getDailyPuzzle('2026-10-16', i)
+    const spec = CURATED_PACK[i]
+    assert.ok(spec)
+    const puzzle = {...spec, edition: i + 1, date: '2026-10-16'}
     const optimalRoute = CURATED_OPTIMAL_ROUTES[puzzle.id]
     assert.ok(optimalRoute, `Missing optimal route for ${puzzle.id}`)
     assert.equal(
@@ -52,8 +54,14 @@ test('all 14 curated puzzles win optimally with automatic switch routing', () =>
   }
 })
 
+function getCuratedPuzzle(idx: number) {
+  const spec = CURATED_PACK[idx]
+  assert.ok(spec)
+  return {...spec, edition: idx + 1, date: '2026-10-16'}
+}
+
 test('valid suboptimal route with switches auto-routes cleanly with isOptimal=false', () => {
-  const puzzle = getDailyPuzzle('2026-10-16', 0) // hudson-choke (opt 9 tiles, supply 14)
+  const puzzle = getCuratedPuzzle(0) // hudson-choke (opt 9 tiles, supply 14)
   const suboptimalPieces: PlacedPiece[] = [
     {r: 1, c: 1, kind: 'curve', rot: 2},
     {r: 2, c: 1, kind: 'straight', rot: 0},
@@ -75,7 +83,7 @@ test('valid suboptimal route with switches auto-routes cleanly with isOptimal=fa
 })
 
 test('disconnected track edge causes derail', () => {
-  const puzzle = getDailyPuzzle('2026-10-16', 0) // Depot A at (1,0) dir E -> enters (1,1) from W
+  const puzzle = getCuratedPuzzle(0) // Depot A at (1,0) dir E -> enters (1,1) from W
   const sim = simulate(puzzle, {
     pieces: [{r: 1, c: 1, kind: 'straight', rot: 0}], // N-S only, no W entry
   })
@@ -83,7 +91,7 @@ test('disconnected track edge causes derail', () => {
 })
 
 test('exceeding piece supply returns OVER_SUPPLY', () => {
-  const puzzle = getDailyPuzzle('2026-10-16', 0) // cross supply is 1
+  const puzzle = getCuratedPuzzle(0) // cross supply is 1
   const sim = simulate(puzzle, {
     pieces: [
       {r: 1, c: 1, kind: 'cross', rot: 0},
@@ -94,7 +102,7 @@ test('exceeding piece supply returns OVER_SUPPLY', () => {
 })
 
 test('hint clears wrong tracks and starts at depot terminal when no correct tracks exist', () => {
-  const puzzle = getDailyPuzzle('2026-10-16', 0)
+  const puzzle = getCuratedPuzzle(0)
   const optimal = getOptimalRoute(puzzle.id)
 
   const wrongBoard: PlacedPiece[] = [
@@ -110,7 +118,7 @@ test('hint clears wrong tracks and starts at depot terminal when no correct trac
 })
 
 test('hint places 1 correct track touching the last correct track placed', () => {
-  const puzzle = getDailyPuzzle('2026-10-16', 0)
+  const puzzle = getCuratedPuzzle(0)
   const optimal = getOptimalRoute(puzzle.id)
 
   // Placed (1,1) right, then (0,0) wrong, then (4,1) right (Depot B terminal)
@@ -133,7 +141,7 @@ test('hint places 1 correct track touching the last correct track placed', () =>
 })
 
 test('hint trims wrong pieces of same kind when supply is exhausted and solves step-by-step', () => {
-  const puzzle = getDailyPuzzle('2026-10-16', 0) // switch supply is 2
+  const puzzle = getCuratedPuzzle(0) // switch supply is 2
   const optimal = getOptimalRoute(puzzle.id)
 
   // (4,1) correct, plus both switches used in wrong spots (0,1) and (0,3)
@@ -173,7 +181,7 @@ test('piece connection, remaining supply, smart rotation, and duration helpers',
   assert.deepEqual(getPieceConnections('switch', 2), ['N', 'S', 'W'])
   assert.deepEqual(getPieceConnections('cross', 0), ['N', 'E', 'S', 'W'])
 
-  const puzzle = getDailyPuzzle('2026-10-16', 0)
+  const puzzle = getCuratedPuzzle(0)
   const remaining = getRemainingSupply(puzzle.supply, [
     {r: 1, c: 1, kind: 'curve', rot: 2},
   ])
@@ -186,4 +194,51 @@ test('piece connection, remaining supply, smart rotation, and duration helpers',
 
   assert.equal(formatDuration(4250), '4.3s')
   assert.equal(formatDuration(65400), '1:05.4')
+})
+
+test('procedural daily map generator produces deterministic solvable optimal maps across 60 days', () => {
+  const base = new Date(Date.UTC(2026, 11, 1))
+  const seenIds = new Set<string>()
+
+  for (let i = 0; i < 60; i++) {
+    const d = new Date(base)
+    d.setUTCDate(base.getUTCDate() + i)
+    const dateStr = d.toISOString().slice(0, 10)
+
+    const bundleA = getDailyPuzzleBundle(dateStr)
+    const bundleB = getDailyPuzzleBundle(dateStr)
+    assert.deepEqual(bundleA, bundleB)
+
+    const {puzzle, optimalRoute} = bundleA
+    seenIds.add(puzzle.id)
+    assert.equal(optimalRoute.length, puzzle.optimalTiles)
+    assert.ok(totalPieceCount(puzzle.supply) > puzzle.optimalTiles)
+
+    const counts = countUsedPieces(optimalRoute)
+    assert.ok(
+      counts.switch + counts.cross >= 1,
+      `${dateStr} should require switch or cross interaction`,
+    )
+    for (const kind of PIECE_KINDS) {
+      assert.ok(counts[kind] <= puzzle.supply[kind])
+    }
+
+    const sim = simulate(puzzle, {pieces: optimalRoute})
+    assert.equal(sim.status, 'WIN')
+    assert.equal(sim.isOptimal, true)
+    assert.equal(sim.ticks, puzzle.optimalTicks)
+
+    // Verify repeated computeHint solves the generated map end-to-end
+    let pieces: PlacedPiece[] = []
+    for (let s = 0; s < puzzle.optimalTiles; s++) {
+      const h = computeHint(puzzle, {pieces}, optimalRoute)
+      assert.ok(h.placed, `Expected hint step ${s} on ${dateStr}`)
+      pieces = h.pieces
+    }
+    const hintSim = simulate(puzzle, {pieces})
+    assert.equal(hintSim.status, 'WIN')
+    assert.equal(hintSim.isOptimal, true)
+  }
+
+  assert.equal(seenIds.size, 60)
 })

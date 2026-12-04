@@ -1,7 +1,5 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
-import {getOptimalRoute} from '../shared/puzzle.ts'
 import {
-  computeHint,
   coordLabel,
   formatDuration,
   getRemainingSupply,
@@ -13,6 +11,7 @@ import {
 import type {
   BoardState,
   Coord,
+  HintResult,
   InitResponse,
   PieceKind,
   PlacedPiece,
@@ -57,6 +56,7 @@ export default function App() {
   screenRef.current = screen
 
   const [isSimulating, setIsSimulating] = useState(false)
+  const [isHintLoading, setIsHintLoading] = useState(false)
   const [activeFrame, setActiveFrame] = useState<SimTick | null>(null)
   const [banner, setBanner] = useState<StatusBanner | null>(null)
   const [failAt, setFailAt] = useState<Coord | null>(null)
@@ -251,35 +251,50 @@ export default function App() {
     ],
   )
 
-  const handleHint = useCallback(() => {
-    if (!init || isSimulating) return
-    const optimalRoute = getOptimalRoute(init.puzzle.id)
-    const hint = computeHint(init.puzzle, board, optimalRoute)
+  const handleHint = useCallback(async () => {
+    if (!init || isSimulating || isHintLoading) return
+    const snapshot = board
+    setIsHintLoading(true)
     setFailAt(null)
 
-    if (hint.alreadyOptimal) {
+    try {
+      const res = await fetch('/api/hint', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({board: snapshot, devSeed}),
+      })
+      if (!res.ok) {
+        setBanner({kind: 'fail', text: 'COULD NOT LOAD HINT'})
+        return
+      }
+      const hint = (await res.json()) as HintResult
+      if (hint.alreadyOptimal) {
+        setBanner({
+          kind: 'info',
+          text: 'OPTIMAL ROUTE COMPLETE — PRESS DISPATCH',
+        })
+        return
+      }
+      if (!hint.placed) return
+
+      setHistory(h => [...h.slice(-30), snapshot])
+      setBoard({pieces: hint.pieces})
+      setSelectedCell({r: hint.placed.r, c: hint.placed.c})
+      synth.placeTrack()
+
+      const cellName = coordLabel(hint.placed.r, hint.placed.c)
       setBanner({
         kind: 'info',
-        text: 'OPTIMAL ROUTE COMPLETE — PRESS DISPATCH',
+        text: hint.clearedWrong
+          ? `CLEARED WRONG TRACKS · HINT AT ${cellName}`
+          : `HINT: PLACED ${hint.placed.kind.toUpperCase()} AT ${cellName}`,
       })
-      return
+    } catch {
+      setBanner({kind: 'fail', text: 'NETWORK ERROR FETCHING HINT'})
+    } finally {
+      setIsHintLoading(false)
     }
-
-    if (!hint.placed) return
-
-    setHistory(h => [...h.slice(-30), board])
-    setBoard({pieces: hint.pieces})
-    setSelectedCell({r: hint.placed.r, c: hint.placed.c})
-    synth.placeTrack()
-
-    const cellName = coordLabel(hint.placed.r, hint.placed.c)
-    setBanner({
-      kind: 'info',
-      text: hint.clearedWrong
-        ? `CLEARED WRONG TRACKS · HINT AT ${cellName}`
-        : `HINT: PLACED ${hint.placed.kind.toUpperCase()} AT ${cellName}`,
-    })
-  }, [board, init, isSimulating])
+  }, [board, devSeed, init, isHintLoading, isSimulating])
 
   const handleDispatch = useCallback(() => {
     if (!init) return
@@ -401,7 +416,7 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.shiftKey && e.key.toLowerCase() === 'd') {
-        setDevSeed(prev => (prev === undefined ? 0 : (prev + 1) % 14))
+        setDevSeed(prev => (prev === undefined ? 0 : (prev + 1) % 30))
         return
       }
       if (screen !== 'play' || report !== null) return
@@ -412,16 +427,22 @@ export default function App() {
       else if (lower === '3') setTool('switch')
       else if (lower === '4') setTool('cross')
       else if (lower === 'e') setTool('erase')
-      else if (lower === 'h' && !isSimulating) {
-        handleHint()
-      } else if (lower === 'r' && selectedCell && !isSimulating) {
+      else if (lower === 'h' && !isSimulating && !isHintLoading) {
+        void handleHint()
+      } else if (
+        lower === 'r' &&
+        selectedCell &&
+        !isSimulating &&
+        !isHintLoading
+      ) {
         handleRotateCell(selectedCell.r, selectedCell.c)
-      } else if (lower === 'z' && !isSimulating) {
+      } else if (lower === 'z' && !isSimulating && !isHintLoading) {
         handleUndo()
       } else if (
         (e.key === 'Backspace' || e.key === 'Delete') &&
         selectedCell &&
-        !isSimulating
+        !isSimulating &&
+        !isHintLoading
       ) {
         handleCellRemove(selectedCell.r, selectedCell.c)
       } else if (e.key === ' ' || e.key === 'Enter') {
@@ -437,6 +458,7 @@ export default function App() {
     handleHint,
     handleRotateCell,
     handleUndo,
+    isHintLoading,
     isSimulating,
     report,
     screen,
@@ -457,6 +479,7 @@ export default function App() {
         beatPercent: report.beatPercent,
         edition: init.puzzle.edition,
         puzzleId: init.puzzle.id,
+        devSeed,
       }),
     })
     if (res.ok) setShared(true)
@@ -639,7 +662,7 @@ export default function App() {
           activeFrame={activeFrame}
           failAt={failAt}
           selectedCell={selectedCell}
-          isSimulating={isSimulating}
+          isSimulating={isSimulating || isHintLoading}
           showOnboardingHint={
             !init.userDaily.completed && board.pieces.length === 0
           }
@@ -710,7 +733,10 @@ export default function App() {
           <button
             type='button'
             disabled={
-              isSimulating || !selectedPiece || selectedPiece.kind === 'cross'
+              isSimulating ||
+              isHintLoading ||
+              !selectedPiece ||
+              selectedPiece.kind === 'cross'
             }
             onClick={() =>
               selectedPiece &&
@@ -723,7 +749,7 @@ export default function App() {
           </button>
           <button
             type='button'
-            disabled={isSimulating}
+            disabled={isSimulating || isHintLoading}
             onClick={() => setTool('erase')}
             className={`h-10 px-2.5 border-2 border-[#111111] text-[11px] font-extrabold uppercase ${
               tool === 'erase'
@@ -736,7 +762,7 @@ export default function App() {
           </button>
           <button
             type='button'
-            disabled={history.length === 0 || isSimulating}
+            disabled={history.length === 0 || isSimulating || isHintLoading}
             onClick={handleUndo}
             className='h-10 px-2.5 border-2 border-[#111111] text-[11px] font-extrabold uppercase disabled:opacity-30'
             title='Undo (Z)'
@@ -745,17 +771,20 @@ export default function App() {
           </button>
           <button
             type='button'
-            disabled={isSimulating}
-            onClick={handleHint}
+            disabled={isSimulating || isHintLoading}
+            onClick={() => {
+              void handleHint()
+            }}
             className='h-10 px-2.5 border-2 border-[#111111] bg-[#EFECE3] text-[#111111] text-[11px] font-extrabold uppercase disabled:opacity-30'
             title='Place 1 correct track piece (H)'
           >
-            HINT
+            {isHintLoading ? '...' : 'HINT'}
           </button>
           <button
             type='button'
+            disabled={isHintLoading && !isSimulating}
             onClick={handleDispatch}
-            className='flex-1 h-10 bg-[#111111] text-[#F5F2EB] text-xs font-extrabold tracking-widest uppercase'
+            className='flex-1 h-10 bg-[#111111] text-[#F5F2EB] text-xs font-extrabold tracking-widest uppercase disabled:opacity-60'
           >
             {isSimulating ? 'STOP' : 'DISPATCH'}
           </button>
