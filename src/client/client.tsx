@@ -31,6 +31,8 @@ interface StatusBanner {
   text: string
 }
 
+const HINT_COOLDOWN_MS = 10_000
+
 const PIECE_LABELS: Record<PieceKind, string> = {
   straight: 'STR',
   curve: 'CRV',
@@ -57,6 +59,12 @@ export default function App() {
 
   const [isSimulating, setIsSimulating] = useState(false)
   const [isHintLoading, setIsHintLoading] = useState(false)
+  const [hintCooldownUntil, setHintCooldownUntil] = useState<number | null>(
+    null,
+  )
+  const [hintCooldownSec, setHintCooldownSec] = useState(0)
+  const [hintCooldownUntil, setHintCooldownUntil] = useState<number | null>(null)
+  const [hintCooldownSec, setHintCooldownSec] = useState(0)
   const [activeFrame, setActiveFrame] = useState<SimTick | null>(null)
   const [banner, setBanner] = useState<StatusBanner | null>(null)
   const [failAt, setFailAt] = useState<Coord | null>(null)
@@ -89,6 +97,8 @@ export default function App() {
       setElapsedMs(0)
       setTimerRunning(startClock)
       runStartRef.current = startClock ? performance.now() : null
+      setHintCooldownUntil(null)
+      setHintCooldownSec(0)
     },
     [clearSimTimer],
   )
@@ -124,6 +134,31 @@ export default function App() {
     }, 100)
     return () => window.clearInterval(id)
   }, [timerRunning])
+
+  // 10-second hint cooldown countdown
+  useEffect(() => {
+    if (hintCooldownUntil === null) {
+      setHintCooldownSec(0)
+      return
+    }
+    const update = () => {
+      const remMs = hintCooldownUntil - Date.now()
+      if (remMs <= 0) {
+        setHintCooldownUntil(null)
+        setHintCooldownSec(0)
+      } else {
+        setHintCooldownSec(Math.ceil(remMs / 1000))
+      }
+    }
+    update()
+    const id = window.setInterval(update, 200)
+    return () => window.clearInterval(id)
+  }, [hintCooldownUntil])
+
+  const startHintCooldown = useCallback((durationMs: number) => {
+    setHintCooldownUntil(Date.now() + durationMs)
+    setHintCooldownSec(Math.max(1, Math.ceil(durationMs / 1000)))
+  }, [])
 
   const startPlayRun = useCallback(() => {
     if (!init) return
@@ -253,6 +288,13 @@ export default function App() {
 
   const handleHint = useCallback(async () => {
     if (!init || isSimulating || isHintLoading) return
+    if (hintCooldownSec > 0) {
+      setBanner({
+        kind: 'info',
+        text: `HINT COOLDOWN: WAIT ${hintCooldownSec}S`,
+      })
+      return
+    }
     const snapshot = board
     setIsHintLoading(true)
     setFailAt(null)
@@ -263,6 +305,18 @@ export default function App() {
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({board: snapshot, devSeed}),
       })
+      if (res.status === 429) {
+        const errData = (await res.json().catch(() => ({}))) as {
+          retryAfterMs?: number
+        }
+        const waitMs = errData.retryAfterMs ?? HINT_COOLDOWN_MS
+        startHintCooldown(waitMs)
+        setBanner({
+          kind: 'info',
+          text: `HINT COOLDOWN: WAIT ${Math.ceil(waitMs / 1000)}S`,
+        })
+        return
+      }
       if (!res.ok) {
         setBanner({kind: 'fail', text: 'COULD NOT LOAD HINT'})
         return
@@ -281,6 +335,7 @@ export default function App() {
       setBoard({pieces: hint.pieces})
       setSelectedCell({r: hint.placed.r, c: hint.placed.c})
       synth.placeTrack()
+      startHintCooldown(HINT_COOLDOWN_MS)
 
       const cellName = coordLabel(hint.placed.r, hint.placed.c)
       setBanner({
@@ -294,7 +349,15 @@ export default function App() {
     } finally {
       setIsHintLoading(false)
     }
-  }, [board, devSeed, init, isHintLoading, isSimulating])
+  }, [
+    board,
+    devSeed,
+    hintCooldownSec,
+    init,
+    isHintLoading,
+    isSimulating,
+    startHintCooldown,
+  ])
 
   const handleDispatch = useCallback(() => {
     if (!init) return
@@ -771,14 +834,18 @@ export default function App() {
           </button>
           <button
             type='button'
-            disabled={isSimulating || isHintLoading}
+            disabled={isSimulating || isHintLoading || hintCooldownSec > 0}
             onClick={() => {
               void handleHint()
             }}
-            className='h-10 px-2.5 border-2 border-[#111111] bg-[#EFECE3] text-[#111111] text-[11px] font-extrabold uppercase disabled:opacity-30'
-            title='Place 1 correct track piece (H)'
+            className='h-10 px-2 border-2 border-[#111111] bg-[#EFECE3] text-[#111111] text-[11px] font-extrabold uppercase whitespace-nowrap tabular-nums disabled:opacity-40'
+            title='Place 1 correct track piece (H, 10s cooldown)'
           >
-            {isHintLoading ? '...' : 'HINT'}
+            {isHintLoading
+              ? '...'
+              : hintCooldownSec > 0
+                ? `HINT ${hintCooldownSec}S`
+                : 'HINT'}
           </button>
           <button
             type='button'

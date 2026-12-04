@@ -159,9 +159,9 @@ export const InstructionsPage: React.FC<Props> = ({timerActive, onClose}) => {
               <span className='font-extrabold'>Hint:</span> Tap{' '}
               <span className='font-bold'>HINT</span> (or press{' '}
               <kbd className='px-1 border border-[#111111] font-bold'>H</kbd>)
-              to place 1 correct piece touching your last correct piece. If no
-              correct pieces are on the board, wrong tracks are cleared and a
-              starting terminal piece is placed.
+              to place 1 correct piece touching your last correct piece (10s
+              cooldown between hints). If no correct pieces are on the board,
+              wrong tracks are cleared and a starting terminal piece is placed.
             </li>
             <li>
               <span className='font-extrabold'>Remove:</span> Use{' '}

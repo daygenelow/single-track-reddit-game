@@ -127,6 +127,9 @@ app.get('/api/init', async (req, res) => {
   }
 })
 
+const HINT_COOLDOWN_MS = 10_000
+const HINT_COOLDOWN_GRACE_MS = 500
+
 app.post('/api/hint', async (req, res) => {
   try {
     const {board, devSeed} = req.body as {
@@ -139,7 +142,26 @@ app.post('/api/hint', async (req, res) => {
 
     const date = getUtcDateKey()
     const {puzzle, optimalRoute} = await getOrCreateDailyBundle(date, devSeed)
+    const user = await reddit.getCurrentUser()
+    const userId = user?.id ?? 'anon'
+    const cooldownKey = `st:user:${userId}:hint_at:${date}:${puzzle.id}`
+
+    const lastHintRaw = await redis.get(cooldownKey)
+    if (lastHintRaw) {
+      const elapsed = Date.now() - Number(lastHintRaw)
+      if (elapsed >= 0 && elapsed < HINT_COOLDOWN_MS - HINT_COOLDOWN_GRACE_MS) {
+        const retryAfterMs = Math.max(500, HINT_COOLDOWN_MS - elapsed)
+        return res.status(429).json({
+          error: 'Hint is on cooldown.',
+          retryAfterMs,
+        })
+      }
+    }
+
     const hint = computeHint(puzzle, board, optimalRoute)
+    if (hint.placed) {
+      await redis.set(cooldownKey, String(Date.now()))
+    }
     res.json(hint)
   } catch (err) {
     console.error('Hint error:', err)
