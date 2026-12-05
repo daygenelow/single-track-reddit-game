@@ -1,142 +1,126 @@
-import React, { useRef, useState } from 'react';
-import { getConnections, GRID_SIZE, isTJunction, keyOf } from '../../shared/sim';
-import type { BoardState, Coord, Dir, PuzzleDef, SimTick } from '../../shared/types.ts';
+import React, {useRef} from 'react'
+import {GRID_SIZE, keyOf} from '../../shared/sim.ts'
+import type {BoardState, Coord, PuzzleDef, SimTick} from '../../shared/types.ts'
+import {
+  EDGE_POINT,
+  ObstacleArtwork,
+  PieceArtwork,
+  StationArtwork,
+  TrainArtwork,
+} from './PieceIcon.tsx'
 
 interface Props {
-  puzzle: PuzzleDef;
-  board: BoardState;
-  activeFrame: SimTick | null;
-  failAt: Coord | null;
-  isSimulating: boolean;
-  showOnboardingHint: boolean;
-  onPaintCell: (r: number, c: number, mode: 'add' | 'remove') => void;
-  onToggleSwitch: (r: number, c: number) => void;
+  puzzle: PuzzleDef
+  board: BoardState
+  activeFrame: SimTick | null
+  failAt: Coord | null
+  selectedCell: Coord | null
+  isSimulating: boolean
+  showOnboardingHint: boolean
+  onCellClick: (r: number, c: number) => void
+  onCellRemove: (r: number, c: number) => void
 }
 
-const CELL = 60;
-const SIZE = CELL * GRID_SIZE; // 360x360 viewBox
-const LINE_COLOR = { A: '#D9381E', B: '#0057B8' };
-
-const EDGE_POINT: Record<Dir, [number, number]> = {
-  N: [30, 0],
-  E: [60, 30],
-  S: [30, 60],
-  W: [0, 30],
-};
+const CELL = 60
+const SIZE = CELL * GRID_SIZE // 360x360 viewBox
+const LINE_COLOR = {A: '#D9381E', B: '#0057B8'}
 
 export const TransitBoard: React.FC<Props> = ({
   puzzle,
   board,
   activeFrame,
   failAt,
+  selectedCell,
   isSimulating,
   showOnboardingHint,
-  onPaintCell,
-  onToggleSwitch,
+  onCellClick,
+  onCellRemove,
 }) => {
-  const svgRef = useRef<SVGSVGElement | null>(null);
-  const [dragMode, setDragMode] = useState<'add' | 'remove' | null>(null);
-  const lastCellRef = useRef<string | null>(null);
+  const svgRef = useRef<SVGSVGElement | null>(null)
 
-  const trackSet = new Set(board.tracks);
-  const obstacleMap = new Map(puzzle.obstacles.map((o) => [keyOf(o.r, o.c), o]));
-  const depotMap = new Map(puzzle.depots.map((d) => [keyOf(d.r, d.c), d]));
-  const stationMap = new Map(puzzle.stations.map((s) => [keyOf(s.r, s.c), s]));
+  const obstacleMap = new Map(puzzle.obstacles.map(o => [keyOf(o.r, o.c), o]))
+  const depotMap = new Map(puzzle.depots.map(d => [keyOf(d.r, d.c), d]))
+  const stationMap = new Map(puzzle.stations.map(s => [keyOf(s.r, s.c), s]))
 
-  const getCellFromPointer = (e: React.PointerEvent<SVGSVGElement>): Coord | null => {
-    const svg = svgRef.current;
-    if (!svg) return null;
-    const rect = svg.getBoundingClientRect();
-    const x = ((e.clientX - rect.left) / rect.width) * SIZE;
-    const y = ((e.clientY - rect.top) / rect.height) * SIZE;
-    const c = Math.floor(x / CELL);
-    const r = Math.floor(y / CELL);
-    if (r < 0 || r >= GRID_SIZE || c < 0 || c >= GRID_SIZE) return null;
-    return { r, c };
-  };
+  const getCellFromClient = (
+    clientX: number,
+    clientY: number,
+  ): Coord | null => {
+    const svg = svgRef.current
+    if (!svg) return null
+    const rect = svg.getBoundingClientRect()
+    const x = ((clientX - rect.left) / rect.width) * SIZE
+    const y = ((clientY - rect.top) / rect.height) * SIZE
+    const c = Math.floor(x / CELL)
+    const r = Math.floor(y / CELL)
+    if (r < 0 || r >= GRID_SIZE || c < 0 || c >= GRID_SIZE) return null
+    return {r, c}
+  }
+
+  const isFixedCell = (r: number, c: number): boolean => {
+    const k = keyOf(r, c)
+    return obstacleMap.has(k) || depotMap.has(k) || stationMap.has(k)
+  }
 
   const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (isSimulating) return;
-    const cell = getCellFromPointer(e);
-    if (!cell) return;
-    const k = keyOf(cell.r, cell.c);
-    if (obstacleMap.has(k) || depotMap.has(k) || stationMap.has(k)) return;
+    if (isSimulating) return
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    const cell = getCellFromClient(e.clientX, e.clientY)
+    if (!cell || isFixedCell(cell.r, cell.c)) return
+    onCellClick(cell.r, cell.c)
+  }
 
-    e.currentTarget.setPointerCapture(e.pointerId);
-    lastCellRef.current = k;
+  const handleContextMenu = (e: React.MouseEvent<SVGSVGElement>) => {
+    e.preventDefault()
+    if (isSimulating) return
+    const cell = getCellFromClient(e.clientX, e.clientY)
+    if (!cell || isFixedCell(cell.r, cell.c)) return
+    onCellRemove(cell.r, cell.c)
+  }
 
-    if (isTJunction(cell.r, cell.c, trackSet, puzzle)) {
-      onToggleSwitch(cell.r, cell.c);
-      return;
-    }
-
-    const mode = trackSet.has(k) ? 'remove' : 'add';
-    setDragMode(mode);
-    onPaintCell(cell.r, cell.c, mode);
-  };
-
-  const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (!dragMode || isSimulating) return;
-    const cell = getCellFromPointer(e);
-    if (!cell) return;
-    const k = keyOf(cell.r, cell.c);
-    if (k === lastCellRef.current) return;
-    if (obstacleMap.has(k) || depotMap.has(k) || stationMap.has(k)) return;
-
-    lastCellRef.current = k;
-    onPaintCell(cell.r, cell.c, dragMode);
-  };
-
-  const handlePointerUp = () => {
-    setDragMode(null);
-    lastCellRef.current = null;
-  };
-
-  const switches = activeFrame?.switches ?? board.switches;
-  const depotA = puzzle.depots[0];
+  const depotA = puzzle.depots[0]
 
   return (
-    <div className="relative flex items-center justify-center">
+    <div className='relative flex items-center justify-center'>
       <svg
         ref={svgRef}
         viewBox={`0 0 ${SIZE} ${SIZE}`}
-        className="w-[min(88vw,360px)] sm:w-[372px] aspect-square bg-[#F5F2EB] border-2 border-[#111111] select-none touch-none"
+        className='w-[min(84vw,296px)] sm:w-[304px] aspect-square bg-[#F5F2EB] border-2 border-[#111111] select-none touch-none cursor-pointer'
         onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
+        onContextMenu={handleContextMenu}
       >
-        <defs>
-          <pattern id="hatch-water" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <rect width="8" height="8" fill="#C9D9DC" />
-            <line x1="0" y1="0" x2="0" y2="8" stroke="#AEC3C7" strokeWidth="2" />
-          </pattern>
-          <pattern id="hatch-park" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
-            <rect width="8" height="8" fill="#D3DEC9" />
-            <line x1="0" y1="0" x2="0" y2="8" stroke="#BACAA9" strokeWidth="2" />
-          </pattern>
-        </defs>
+        <title>Single-Track Transit Board</title>
 
         {/* Architectural Grid Hairlines */}
-        {Array.from({ length: GRID_SIZE - 1 }).map((_, i) => (
+        {Array.from({length: GRID_SIZE - 1}).map((_, i) => (
           <React.Fragment key={i}>
-            <line x1={(i + 1) * CELL} y1={0} x2={(i + 1) * CELL} y2={SIZE} stroke="#DDD8CE" strokeWidth="1" />
-            <line x1={0} y1={(i + 1) * CELL} x2={SIZE} y2={(i + 1) * CELL} stroke="#DDD8CE" strokeWidth="1" />
+            <line
+              x1={(i + 1) * CELL}
+              y1={0}
+              x2={(i + 1) * CELL}
+              y2={SIZE}
+              stroke='#DDD8CE'
+              strokeWidth='1'
+            />
+            <line
+              x1={0}
+              y1={(i + 1) * CELL}
+              x2={SIZE}
+              y2={(i + 1) * CELL}
+              stroke='#DDD8CE'
+              strokeWidth='1'
+            />
           </React.Fragment>
         ))}
 
-        {/* Obstacles */}
-        {puzzle.obstacles.map((o) => (
-          <rect
+        {/* Obstacles (Water & Trees) */}
+        {puzzle.obstacles.map(o => (
+          <g
             key={keyOf(o.r, o.c)}
-            x={o.c * CELL + 2}
-            y={o.r * CELL + 2}
-            width={CELL - 4}
-            height={CELL - 4}
-            fill={o.kind === 'water' ? 'url(#hatch-water)' : 'url(#hatch-park)'}
-            stroke="#111111"
-            strokeOpacity="0.15"
-          />
+            transform={`translate(${o.c * CELL},${o.r * CELL})`}
+          >
+            <ObstacleArtwork kind={o.kind} />
+          </g>
         ))}
 
         {/* Contextual Onboarding Hint */}
@@ -144,119 +128,157 @@ export const TransitBoard: React.FC<Props> = ({
           <line
             x1={depotA.c * CELL + 30}
             y1={depotA.r * CELL + 30}
-            x2={(depotA.c + (depotA.dir === 'E' ? 2 : 0)) * CELL + 30}
-            y2={(depotA.r + (depotA.dir === 'S' ? 2 : 0)) * CELL + 30}
-            stroke="#D9381E"
-            strokeWidth="6"
-            strokeDasharray="6 6"
-            strokeLinecap="round"
-            className="animate-pulse"
+            x2={
+              (depotA.c +
+                (depotA.dir === 'E' ? 1 : depotA.dir === 'W' ? -1 : 0)) *
+                CELL +
+              30
+            }
+            y2={
+              (depotA.r +
+                (depotA.dir === 'S' ? 1 : depotA.dir === 'N' ? -1 : 0)) *
+                CELL +
+              30
+            }
+            stroke='#D9381E'
+            strokeWidth='6'
+            strokeDasharray='6 6'
+            strokeLinecap='round'
+            className='animate-pulse'
           />
         )}
 
-        {/* Placed Tracks */}
-        {board.tracks.map((k) => {
-          const [r = 0, c = 0] = k.split(',').map(Number);
-          const conns = getConnections(r, c, trackSet, puzzle);
-          const x = c * CELL;
-          const y = r * CELL;
-          const isT = conns.length === 3;
-          const swState = switches[k] ?? 0;
+        {/* Placed Explicit Track Pieces */}
+        {board.pieces.map(piece => {
+          const k = keyOf(piece.r, piece.c)
+          const isSelected =
+            !isSimulating &&
+            selectedCell?.r === piece.r &&
+            selectedCell?.c === piece.c
 
           return (
-            <g key={k} transform={`translate(${x},${y})`}>
-              {conns.length === 0 ? (
-                <circle cx={30} cy={30} r={8} fill="#222222" />
-              ) : (
-                conns.map((d) => {
-                  const [ex, ey] = EDGE_POINT[d];
-                  return (
-                    <g key={d}>
-                      <line x1={30} y1={30} x2={ex} y2={ey} stroke="#222222" strokeWidth="10" strokeLinecap="round" />
-                      <line x1={30} y1={30} x2={ex} y2={ey} stroke="#F5F2EB" strokeWidth="2" strokeDasharray="3 5" />
-                    </g>
-                  );
-                })
+            <g
+              key={k}
+              transform={`translate(${piece.c * CELL},${piece.r * CELL})`}
+            >
+              {isSelected && (
+                <rect
+                  x={2}
+                  y={2}
+                  width={CELL - 4}
+                  height={CELL - 4}
+                  fill='#111111'
+                  fillOpacity='0.06'
+                  stroke='#111111'
+                  strokeWidth='2'
+                  strokeDasharray='4 3'
+                />
               )}
-              {isT && (
-                <g>
-                  <circle cx={30} cy={30} r={11} fill="#F5F2EB" stroke="#111111" strokeWidth="2.5" />
-                  <text x={30} y={34} textAnchor="middle" fontSize="11" fontWeight="800" fill="#111111">
-                    {swState === 0 ? 'I' : 'II'}
-                  </text>
-                </g>
-              )}
+              <PieceArtwork
+                kind={piece.kind}
+                rot={piece.rot}
+                showSwitchHub={piece.kind === 'switch'}
+              />
             </g>
-          );
+          )
         })}
 
-        {/* Depots */}
-        {puzzle.depots.map((d) => {
-          const [ex, ey] = EDGE_POINT[d.dir];
+        {/* Starting Terminals (Depots with Parked Trains before Dispatch) */}
+        {puzzle.depots.map(d => {
+          const [ex, ey] = EDGE_POINT[d.dir]
           return (
-            <g key={`depot-${d.line}`} transform={`translate(${d.c * CELL},${d.r * CELL})`}>
-              <line x1={30} y1={30} x2={ex} y2={ey} stroke="#222222" strokeWidth="10" strokeLinecap="round" />
-              <line x1={30} y1={30} x2={ex} y2={ey} stroke="#F5F2EB" strokeWidth="2" strokeDasharray="3 5" />
-              <rect x={8} y={8} width={44} height={44} rx={4} fill={LINE_COLOR[d.line]} stroke="#111111" strokeWidth="2" />
-              <text x={30} y={36} textAnchor="middle" fill="#F5F2EB" fontSize="20" fontWeight="800">
-                {d.line}
-              </text>
+            <g
+              key={`depot-${d.line}`}
+              transform={`translate(${d.c * CELL},${d.r * CELL})`}
+            >
+              <line
+                x1={30}
+                y1={30}
+                x2={ex}
+                y2={ey}
+                stroke='#222222'
+                strokeWidth='10'
+                strokeLinecap='round'
+              />
+              <line
+                x1={30}
+                y1={30}
+                x2={ex}
+                y2={ey}
+                stroke='#F5F2EB'
+                strokeWidth='2'
+                strokeDasharray='3 5'
+              />
+              <rect
+                x={8}
+                y={12}
+                width={44}
+                height={36}
+                rx={5}
+                fill='#EFECE3'
+                stroke={LINE_COLOR[d.line]}
+                strokeWidth='1.8'
+                strokeDasharray='4 3'
+              />
+              {!activeFrame && <TrainArtwork line={d.line} dir={d.dir} />}
             </g>
-          );
+          )
         })}
 
-        {/* Stations */}
-        {puzzle.stations.map((s) => (
-          <g key={`station-${s.line}`} transform={`translate(${s.c * CELL},${s.r * CELL})`}>
-            <circle cx={30} cy={30} r={21} fill="#F5F2EB" stroke={LINE_COLOR[s.line]} strokeWidth="5" />
-            <text x={30} y={36} textAnchor="middle" fill="#111111" fontSize="18" fontWeight="800">
-              {s.line}
-            </text>
+        {/* Ending Points (Stations) */}
+        {puzzle.stations.map(s => (
+          <g
+            key={`station-${s.line}`}
+            transform={`translate(${s.c * CELL},${s.r * CELL})`}
+          >
+            <StationArtwork line={s.line} />
           </g>
         ))}
 
         {/* Live Animated Trains */}
         {activeFrame &&
-          (['A', 'B'] as const).map((line) => {
-            const tr = activeFrame.trains[line];
+          (['A', 'B'] as const).map(line => {
+            const tr = activeFrame.trains[line]
             return (
               <g
                 key={`train-${line}`}
                 style={{
-                  transform: `translate(${tr.c * CELL + 30}px, ${tr.r * CELL + 30}px)`,
+                  transform: `translate(${tr.c * CELL}px, ${tr.r * CELL}px)`,
                   transition: 'transform 320ms linear',
                 }}
               >
-                <circle r={14} fill={LINE_COLOR[line]} stroke="#111111" strokeWidth="2.5" />
-                <text y={5} textAnchor="middle" fill="#F5F2EB" fontSize="13" fontWeight="800">
-                  {line}
-                </text>
+                <TrainArtwork
+                  line={line}
+                  dir={tr.dir}
+                  scale={tr.docked ? 0.72 : 0.94}
+                />
               </g>
-            );
+            )
           })}
 
         {/* Collision / Derail Impact Ring */}
         {failAt && (
-          <g transform={`translate(${failAt.c * CELL + 30}, ${failAt.r * CELL + 30})`}>
+          <g
+            transform={`translate(${failAt.c * CELL + 30}, ${failAt.r * CELL + 30})`}
+          >
             <circle
               cx={0}
               cy={0}
               r={24}
-              fill="none"
-              stroke="#FF2A2A"
-              strokeWidth="4"
-              className="animate-ping"
+              fill='none'
+              stroke='#FF2A2A'
+              strokeWidth='4'
+              className='animate-ping'
             />
           </g>
         )}
       </svg>
 
       {showOnboardingHint && (
-        <div className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 bg-[#111111] text-[#F5F2EB] text-[11px] font-bold tracking-wider uppercase px-3 py-1">
-          Drag to lay track
+        <div className='pointer-events-none absolute top-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap bg-[#111111] text-[#F5F2EB] text-[10px] font-bold tracking-wider uppercase px-2.5 py-0.5'>
+          Select piece below &middot; Tap cell to lay
         </div>
       )}
     </div>
-  );
-};
-
+  )
+}
