@@ -63,8 +63,6 @@ export default function App() {
     null,
   )
   const [hintCooldownSec, setHintCooldownSec] = useState(0)
-  const [hintCooldownUntil, setHintCooldownUntil] = useState<number | null>(null)
-  const [hintCooldownSec, setHintCooldownSec] = useState(0)
   const [activeFrame, setActiveFrame] = useState<SimTick | null>(null)
   const [banner, setBanner] = useState<StatusBanner | null>(null)
   const [failAt, setFailAt] = useState<Coord | null>(null)
@@ -186,8 +184,22 @@ export default function App() {
     )
   }, [board.pieces, selectedCell])
 
+  const returnTrainsToStart = useCallback((startFrame?: SimTick) => {
+    if (!startFrame) {
+      setActiveFrame(null)
+      return
+    }
+    setActiveFrame(startFrame)
+    simTimerRef.current = window.setTimeout(() => {
+      simTimerRef.current = null
+      setActiveFrame(null)
+    }, 340)
+  }, [])
+
   const updateBoardWithHistory = useCallback(
     (updater: (prev: BoardState) => BoardState | null) => {
+      clearSimTimer()
+      setActiveFrame(null)
       setBanner(null)
       setFailAt(null)
       setBoard(prev => {
@@ -197,7 +209,7 @@ export default function App() {
         return next
       })
     },
-    [],
+    [clearSimTimer],
   )
 
   const handleCellRemove = useCallback(
@@ -296,6 +308,8 @@ export default function App() {
       return
     }
     const snapshot = board
+    clearSimTimer()
+    setActiveFrame(null)
     setIsHintLoading(true)
     setFailAt(null)
 
@@ -351,6 +365,7 @@ export default function App() {
     }
   }, [
     board,
+    clearSimTimer,
     devSeed,
     hintCooldownSec,
     init,
@@ -447,11 +462,17 @@ export default function App() {
               kind: 'suboptimal',
               text: `SUBOPTIMAL: ${outcome.tileCount}P / ${outcome.ticks}T · TARGET ${init.puzzle.optimalTiles}P / ${init.puzzle.optimalTicks}T`,
             })
+            returnTrainsToStart(
+              outcome.frames.length > 1 ? outcome.frames[0] : undefined,
+            )
           }
         } else {
           synth.fail()
           setBanner({kind: 'fail', text: outcome.message})
           setFailAt(outcome.at)
+          returnTrainsToStart(
+            outcome.frames.length > 1 ? outcome.frames[0] : undefined,
+          )
         }
         return
       }
@@ -463,17 +484,27 @@ export default function App() {
     }
 
     simTimerRef.current = window.setTimeout(step, 40)
-  }, [board, clearSimTimer, devSeed, elapsedMs, init, isSimulating])
+  }, [
+    board,
+    clearSimTimer,
+    devSeed,
+    elapsedMs,
+    init,
+    isSimulating,
+    returnTrainsToStart,
+  ])
 
   const handleUndo = useCallback(() => {
     if (history.length === 0 || isSimulating) return
     const prev = history[history.length - 1]
     if (!prev) return
+    clearSimTimer()
+    setActiveFrame(null)
     setHistory(h => h.slice(0, -1))
     setBoard(prev)
     setBanner(null)
     setFailAt(null)
-  }, [history, isSimulating])
+  }, [clearSimTimer, history, isSimulating])
 
   // Keyboard shortcuts: Shift+D dev seeds, plus Play editing controls
   useEffect(() => {
