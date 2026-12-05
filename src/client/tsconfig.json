@@ -3,8 +3,8 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "lib": ["DOM", "ES2023"],
-    "customConditions": ["browser"], "jsx": "react-jsx"
+    "customConditions": ["browser"],
+    "jsx": "react-jsx"
   },
   "references": [{"path": "../shared/"}]
 }
-
