@@ -1,4 +1,4 @@
-import {StrictMode, createElement} from 'react'
+import {createElement, StrictMode} from 'react'
 import {createRoot} from 'react-dom/client'
 import App from './client.tsx'
 
